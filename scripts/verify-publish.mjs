@@ -76,10 +76,11 @@ try {
   process.exit(1);
 }
 
-if (!Array.isArray(packResult) || packResult.length !== 1) {
+const manifests = Array.isArray(packResult) ? packResult : Object.values(packResult || {});
+if (manifests.length !== 1) {
   fail(`Expected single pack manifest, got: ${JSON.stringify(packResult).slice(0, 200)}`);
 } else {
-  const m = packResult[0];
+  const m = manifests[0];
   const files = (m.files || []).map((f) => `package/${f.path}`);
 
   // 1. Required files.
