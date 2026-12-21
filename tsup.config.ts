@@ -24,7 +24,7 @@ const RUNTIME_EXTERNAL = [
 export default defineConfig({
   entry: ["src/cli.ts"],
   format: ["esm"],
-  target: "node20",
+  target: "node22",
   outDir: "dist",
   clean: true,
   splitting: false,

@@ -98,7 +98,7 @@ trimming: [`docs/COMMANDS.md`](docs/COMMANDS.md).
   GB (large).
 - **USB format:** exFAT or NTFS. FAT32's 4 GB file limit blocks models
   above ~4 GB; the installer detects FAT32 and bails clearly.
-- **Install machine:** Node 20+. Target machines need **nothing**.
+- **Install machine:** Node.js 22.24.0+, 24.24.0+ (recommended), or 26.15.1+ within the respective LTS major. Use the latest security patch in your chosen LTS line. Node 20 and older patch releases are no longer supported. Target machines need **nothing**.
 - **Target laptop RAM:** rule of thumb is model size × 1.2. See the
   per-model column in [`docs/MODELS.md`](docs/MODELS.md).
 
@@ -139,3 +139,5 @@ npm run smoke:docker  # full end-to-end install + launch in Linux Docker
 ## License
 
 MIT — Muhammad Usman ([github.com/MuhammadUsmanGM](https://github.com/MuhammadUsmanGM))
+
+<!-- Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a | 0x4D756861 -->

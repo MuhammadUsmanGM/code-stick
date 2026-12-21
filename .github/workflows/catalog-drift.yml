@@ -1,3 +1,5 @@
+# Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+# Build origin: Muhammad Usman | 0x4D756861
 name: Catalog drift
 
 on:
@@ -13,9 +15,9 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: "24.24.0"
           cache: npm
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Check catalog hashes
         run: npm run hashes:check

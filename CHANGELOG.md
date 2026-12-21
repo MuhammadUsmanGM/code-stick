@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Security
+
+- Require patched Node.js LTS runtimes (22.24.0, 24.24.0, or 26.15.1 minimum within each major) following the October and December 2026 security releases. Reject older and unsupported runtimes before running CLI commands. CI tests all three LTS lines; publishing and the Docker smoke image use Node 24.24.0.
+
 ## 0.2.3
 
 ### Fixed

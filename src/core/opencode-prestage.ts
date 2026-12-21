@@ -62,7 +62,7 @@ export function prestageOpencodeProviders(opencodeCacheDir: string): PrestageRes
   };
   fs.writeFileSync(pkgJsonPath, JSON.stringify(seedPkgJson, null, 2), "utf-8");
 
-  // Detect npm. The host running `code-stick install` has Node 20+, so npm is
+  // Detect npm. The host running `code-stick install` has a supported Node.js LTS, so npm is
   // present on PATH unless someone went out of their way to break it. On
   // Windows the executable is `npm.cmd`; spawnSync needs that exact name.
   const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";

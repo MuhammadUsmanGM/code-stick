@@ -1,3 +1,5 @@
+# Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+# Build origin: Muhammad Usman | 0x4D756861
 name: CI
 
 on:
@@ -12,16 +14,21 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ["22.24.0", "24.24.0", "26.15.1"]
     steps:
       - uses: actions/checkout@v4
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ matrix.node }}
           cache: npm
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Typecheck
         run: npm run typecheck
       - name: Test
         run: npm test
+      - name: Build
+        run: npm run build
+      - name: Check CLI startup
+        run: node dist/cli.js --version

@@ -1,3 +1,5 @@
+# Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+# Build origin: Muhammad Usman | 0x4D756861
 name: Publish
 
 on:
@@ -18,10 +20,10 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: "24.24.0"
           cache: npm
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Build
         run: npm run build
       - name: Verify package
@@ -35,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: "24.24.0"
           registry-url: https://registry.npmjs.org
       - run: npm install -g npm@latest
       - run: npm ci

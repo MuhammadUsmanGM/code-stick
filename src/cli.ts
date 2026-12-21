@@ -2,6 +2,7 @@
 import { Command } from "commander";
 import { log } from "./utils/logger.js";
 import { enableDoubleCtrlC } from "./utils/exit-guard.js";
+import { isSupportedNodeVersion, MINIMUM_NODE_VERSIONS } from "./utils/node-version.js";
 import { buildBugReport, bugReportRemediation } from "./utils/bug-report.js";
 import { installCommand } from "./commands/install.js";
 import { startCommand } from "./commands/start.js";
@@ -19,6 +20,11 @@ declare const PKG_VERSION: string | undefined;
 const version = typeof PKG_VERSION !== "undefined" ? PKG_VERSION : "dev";
 
 async function main() {
+  if (!isSupportedNodeVersion(process.versions.node)) {
+    log.error(`Unsupported Node.js ${process.versions.node}. Upgrade to a patched LTS: ${MINIMUM_NODE_VERSIONS.join(", ")} or a newer patch/minor within one of these majors.`);
+    process.exitCode = 1;
+    return;
+  }
   enableDoubleCtrlC();
 
   const program = new Command();

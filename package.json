@@ -27,7 +27,7 @@
     "prepublishOnly": "npm run build && npm run verify-publish"
   },
   "engines": {
-    "node": ">=20"
+    "node": "^22.24.0 || ^24.24.0 || ^26.15.1"
   },
   "keywords": [
     "ai",
@@ -78,7 +78,7 @@
     "@types/cli-progress": "^3.11.6",
     "@types/ejs": "^3.1.5",
     "@types/inquirer": "^9.0.7",
-    "@types/node": "^20.14.0",
+    "@types/node": "^22.20.7",
     "@types/tar": "^6.1.13",
     "tsup": "^8.1.0",
     "typescript": "^5.5.0",

@@ -8,7 +8,7 @@
 # The container needs network egress to github.com / ollama.com to pull the
 # Ollama + opencode + phi3-mini blobs. Smoke fails closed if either is blocked.
 
-FROM node:20-bookworm-slim
+FROM node:24.24.0-bookworm-slim
 
 # ca-certificates: TLS validation for downloads.
 # curl, ripgrep: convenient for debugging when smoke fails.
