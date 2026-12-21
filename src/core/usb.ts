@@ -30,7 +30,11 @@ let drivelistWarned = false;
 async function loadDrivelist(): Promise<DrivelistApi | null> {
   if (drivelistCache !== undefined) return drivelistCache;
   try {
-    const mod: unknown = await import("drivelist");
+    // Keep the specifier non-literal so TypeScript can build without the
+    // optional package (or its declarations) installed. Node still resolves
+    // the same package lazily at runtime; the API is validated below.
+    const packageName: string = "drivelist";
+    const mod: unknown = await import(packageName);
     // CJS-via-ESM can yield: the module itself, { default: module }, or
     // { default: { list }, list }. Find whichever shape exposes `.list`.
     const candidates: unknown[] = [
@@ -54,7 +58,7 @@ async function loadDrivelist(): Promise<DrivelistApi | null> {
       drivelistWarned = true;
       log.warn(
         "Could not load drivelist (likely missing native deps). " +
-        "Auto-detection disabled — use --target <path> or enter the path manually."
+        "Trying native USB detection where available — or use --target <path> or enter the path manually."
       );
       log.dim(`  reason: ${(err as Error).message}`);
     }
@@ -65,16 +69,23 @@ async function loadDrivelist(): Promise<DrivelistApi | null> {
 export async function detectUSBDrives(): Promise<DriveChoice[]> {
   const dl = await loadDrivelist();
   if (dl) {
-    const drives = await dl.list();
-    const removable = drives.filter(
-      (d) => d.isRemovable && d.mountpoints.length > 0 && d.size
-    );
-    return removable.map((d) => {
-      const mount = d.mountpoints[0].path;
-      const sizeGB = ((d.size || 0) / 1e9).toFixed(1);
-      const label = d.mountpoints[0].label || d.description || "USB Drive";
-      return { name: `${mount} — ${label} [${sizeGB} GB]`, value: mount };
-    });
+    try {
+      const drives = await dl.list();
+      const removable = drives.filter(
+        (d) => d.isRemovable && d.mountpoints.length > 0 && d.size
+      );
+      return removable.map((d) => {
+        const mount = d.mountpoints[0].path;
+        const sizeGB = ((d.size || 0) / 1e9).toFixed(1);
+        const label = d.mountpoints[0].label || d.description || "USB Drive";
+        return { name: `${mount} — ${label} [${sizeGB} GB]`, value: mount };
+      });
+    } catch (err) {
+      // A native addon can also load successfully but fail during enumeration.
+      // Keep the same fallback available instead of aborting the USB picker.
+      log.warn("Could not enumerate USB drives with drivelist. Trying native fallback.");
+      log.dim(`  reason: ${(err as Error).message}`);
+    }
   }
   // drivelist failed (typical on Windows hosts without VS Build Tools).
   // Fall back to a per-platform native enumerator that doesn't need any

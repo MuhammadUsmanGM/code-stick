@@ -12,6 +12,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Require patched Node.js LTS runtimes (22.24.0, 24.24.0, or 26.15.1 minimum within each major) following the October and December 2026 security releases. Reject older and unsupported runtimes before running CLI commands. CI tests all three LTS lines; publishing and the Docker smoke image use Node 24.24.0.
 
+### Fixed
+
+- Build and type-check without optional native USB detection bindings. If the optional addon cannot load or fails while listing drives, keep the existing native/manual detection fallback available.
+
 ## 0.2.3
 
 ### Fixed
