@@ -11,12 +11,13 @@
 // branches on `art.type` so this file is the only place that needs to know.
 
 import type { Target } from "./targets.js";
+import type { ArchiveType } from "./archive-types.js";
 
 export interface OpencodeArtifact {
   url: string;
   mirrors?: string[];
   filename: string;
-  type: "zip" | "tgz";
+  type: ArchiveType;
   sha256?: string;
 }
 
@@ -40,7 +41,7 @@ const FILENAMES: Record<Target, string> = {
   "linux-arm64":   "opencode-linux-arm64.tar.gz",
 };
 
-const TYPES: Record<Target, "zip" | "tgz"> = {
+const TYPES: Record<Target, ArchiveType> = {
   "windows-x64":   "zip",
   "windows-arm64": "zip",
   "darwin-arm64":  "zip",

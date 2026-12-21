@@ -41,6 +41,8 @@ export function postInstallCleanup(drivePath: string, tempDir: string): void {
         lower.endsWith(".zip") ||
         lower.endsWith(".tgz") ||
         lower.endsWith(".tar.gz") ||
+        lower.endsWith(".tar.zst") ||
+        lower.endsWith(".tzst") ||
         lower.endsWith(".tar");
       const isPartial = lower.endsWith(".partial");
       if (!isArchive && !isPartial) continue;

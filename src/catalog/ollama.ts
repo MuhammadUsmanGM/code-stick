@@ -4,19 +4,21 @@
 // on its sha256 — populate via scripts/compute-hashes.mjs before publish.
 
 import type { Target } from "./targets.js";
+import type { ArchiveType } from "./archive-types.js";
 
 export interface OllamaArtifact {
   url: string;
   mirrors?: string[];
   filename: string;
-  /** Archive type. zip = Windows + macOS releases, tgz = Linux releases. */
-  type: "zip" | "tgz";
+  /** Archive encoding; release layout and versions are configured per target. */
+  type: ArchiveType;
   sha256?: string;
 }
 
 // Win/macOS: pinned to v0.21.2 (latest at audit time).
-// Linux: pinned to v0.13.0 — the last release that ships .tgz tarballs. v0.14+
-// dropped to .tar.zst only and our extractor doesn't speak zstd. Different
+// Linux: remains pinned to v0.13.0 — the last release that ships .tgz tarballs.
+// v0.14+ switched to .tar.zst; extraction now supports that format, but the
+// engine update and verified hashes are a separate release step. Different
 // versions per target is safe: Ollama's HTTP API is stable across minor
 // releases, and each target only ever runs its own pinned binary.
 const OLLAMA_VERSION_HOST = "v0.21.2";

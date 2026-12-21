@@ -30,6 +30,17 @@ How code-stick lays out a USB and what runs at launch time.
   launchers redirect `XDG_CONFIG_HOME` (POSIX) and `APPDATA` (Windows) to
   `<USB>/config` so opencode reads it from the stick instead of the host.
 
+## Archive formats
+
+The installer stages ZIP, plain tar, gzip-compressed tar (`.tgz` and
+`.tar.gz`), and Zstandard-compressed tar (`.tar.zst` and `.tzst`).
+Zstandard uses node-tar's native Node.js-backed decompressor; no additional
+system tool or runtime package is necessary. Zstandard-declared assets must
+have a standard Zstandard frame header. The common tar extraction filter,
+link-materialization fallback, downloader integrity checks, and
+transactional binary staging still apply. Engine versions and catalog
+hashes are independent of archive support.
+
 ## Engine upgrade recovery
 
 The CLI stages both engine trees in hidden sibling directories and verifies

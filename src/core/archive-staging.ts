@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Target } from "../catalog/targets.js";
+import type { ArchiveType } from "../catalog/archive-types.js";
 import { OLLAMA, ollamaBinaryRel } from "../catalog/ollama.js";
 import type { OpencodeArtifact } from "../catalog/opencode.js";
 import { opencodeBinaryRel } from "../catalog/opencode.js";
@@ -28,7 +29,7 @@ export interface ArchiveDownloadSpec {
   mirrors?: string[];
   sha256?: string;
   label: string;
-  type: "zip" | "tgz";
+  type: ArchiveType;
 }
 
 export interface ArchiveExtractTask {
@@ -196,6 +197,8 @@ async function extractWorkUnit(unit: ArchiveWorkUnit, archivePath: string): Prom
     fs.mkdirSync(task.destDir, { recursive: true });
     if (unit.archive.type === "zip") {
       await extractZipFile(archivePath, task.destDir);
+    } else if (unit.archive.type === "zstd") {
+      await extractTarFile(archivePath, task.destDir, "zstd");
     } else {
       await extractTarFile(archivePath, task.destDir);
     }

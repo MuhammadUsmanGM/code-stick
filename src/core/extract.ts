@@ -124,7 +124,25 @@ function resolveLinkTarget(
   return resolved;
 }
 
-export async function extractTarFile(tarPath: string, destDir: string): Promise<void> {
+/**
+ * Zstandard is decoded by the existing node-tar/minizlib pipeline using
+ * Node's native Zstandard support. Require the frame magic when a catalog
+ * explicitly declares Zstandard (or the filename has a Zstandard suffix):
+ * node-tar also auto-detects plain/gzip tar, which must not silently pass as
+ * a mislabeled .tar.zst archive.
+ */
+export async function extractTarFile(tarPath: string, destDir: string, compression?: "zstd"): Promise<void> {
+  const zstd = compression === "zstd" || /\.(?:tar\.zst|tzst)$/i.test(tarPath);
+  if (zstd) {
+    const fd = fs.openSync(toLongPath(tarPath), "r");
+    const magic = Buffer.alloc(4);
+    try {
+      const bytes = fs.readSync(fd, magic, 0, magic.length, 0);
+      if (bytes !== magic.length || !magic.equals(Buffer.from([0x28, 0xb5, 0x2f, 0xfd]))) {
+        throw new Error(`Invalid Zstandard archive header: ${path.basename(tarPath)}`);
+      }
+    } finally { fs.closeSync(fd); }
+  }
   fs.mkdirSync(destDir, { recursive: true });
   const resolvedDest = path.resolve(destDir);
 
@@ -148,6 +166,7 @@ export async function extractTarFile(tarPath: string, destDir: string): Promise<
   let aborted: string | null = null;
   await tar.x({
     file: tarPath,
+    ...(zstd ? { zstd: true } : {}),
     cwd: toLongPath(resolvedDest),
     strip: 0,
     strict: true,

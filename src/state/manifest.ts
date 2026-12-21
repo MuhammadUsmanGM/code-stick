@@ -15,8 +15,8 @@ export interface ManifestModel {
 
 /**
  * Structured Ollama version map. Win/macOS pin a different release than Linux
- * (linux-only stayed on the last .tgz release until our extractor speaks
- * .tar.zst), so a single string can't represent reality. Keep `host` for
+ * (Linux stayed on the last .tgz release when .tar.zst was unsupported),
+ * so a single string can't represent historical installations. Keep `host` for
  * the Win/macOS pin, `linux` for the Linux pin.
  */
 export interface OllamaVersionMap {

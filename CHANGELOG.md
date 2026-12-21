@@ -8,6 +8,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Unreleased
 
+### Added
+
+- Support standard Zstandard-compressed tar archives (`.tar.zst` and
+  `.tzst`) through the existing native Node.js/node-tar extraction
+  pipeline, including format validation, traversal checks, symlink fallback,
+  integrity-verification plumbing, and scoped cleanup. Existing archive
+  formats and all pinned engine releases are unchanged.
+
 ### Security
 
 - Require patched Node.js LTS runtimes (22.24.0, 24.24.0, or 26.15.1 minimum within each major) following the October and December 2026 security releases. Reject older and unsupported runtimes before running CLI commands. CI tests all three LTS lines; publishing and the Docker smoke image use Node 24.24.0.
