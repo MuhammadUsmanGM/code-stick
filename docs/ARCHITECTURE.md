@@ -30,6 +30,35 @@ How code-stick lays out a USB and what runs at launch time.
   launchers redirect `XDG_CONFIG_HOME` (POSIX) and `APPDATA` (Windows) to
   `<USB>/config` so opencode reads it from the stick instead of the host.
 
+## Engine upgrade recovery
+
+The CLI stages both engine trees in hidden sibling directories and verifies
+the expected executables before installing either tree. The replacement is
+a recoverable transaction, not a single filesystem-wide atomic rename:
+`.code-stick-engine-transaction.json` records the selected targets and the
+previous manifest, generated configuration, and launcher files. Old binary
+trees remain in their `.old` directories until the updated manifest has
+been saved and the transaction committed.
+
+If a rename fails or the drive is disconnected, the next locked CLI
+operation (including `code-stick start`) restores the previous binaries and
+metadata, or finishes cleaning up an already committed upgrade. Unrelated
+targets, model blobs, and session data are not part of an engine replacement.
+An explicitly confirmed **reinstall** still intentionally replaces its
+model store and caches; it now defers that removal until binaries have
+successfully staged. Engine recovery is not a backup of a deliberately
+deleted model store.
+
+A per-installation `.code-stick-operation.lock` protects CLI writes and
+`code-stick start` from concurrent operations. Dead same-host process locks
+can be reclaimed automatically. For an interrupted installation moved to a
+different host, verify no other operation is running before manually
+removing that lock; a foreign-host lock cannot safely be classified as dead.
+The standalone USB launchers do not participate in this lock, so close
+them before installing or upgrading. Read-only status/diagnostic commands
+remain available. On filesystems that cannot guarantee durable directory
+renames, this is best-effort crash recovery, not a substitute for backups.
+
 ## Runtime behavior
 
 Each launcher does the same four things in order:
@@ -76,3 +105,5 @@ unexpected exit tears it down via tree-kill + grace period — orphaned
 
 See [SECURITY.md](SECURITY.md) for the full trust model and threat
 boundaries.
+
+<!-- Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-c8a1-9e3d | 0x4D756861 -->

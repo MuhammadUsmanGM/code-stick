@@ -16,6 +16,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Build and type-check without optional native USB detection bindings. If the optional addon cannot load or fails while listing drives, keep the existing native/manual detection fallback available.
 
+- Keep both engine trees recoverable until the new manifest is saved; roll
+  back interrupted swaps and configuration/launcher changes on the next
+  locked CLI operation, including older missing-live `.old` backups.
+- Protect installation writes and CLI sessions with a per-stick operation
+  lock, warn about staging space, validate the real staged executable files
+  and copy budget, and settle prefetched archive writes before failure
+  cleanup. Direct-mode partial downloads remain resumable.
+- Delay an explicitly confirmed reinstall's destructive model-store cleanup
+  until the replacement binaries are staged successfully.
+
 ## 0.2.3
 
 ### Fixed

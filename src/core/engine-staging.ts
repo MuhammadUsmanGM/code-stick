@@ -7,6 +7,8 @@ import { stripQuarantineIfMac } from "./macos.js";
 import { registerCleanup } from "./process-manager.js";
 import { log } from "../utils/logger.js";
 import { copyDirWithProgress } from "./copy.js";
+import { beginBinaryTransaction, recoverBinaryTransaction } from "./binary-transaction.js";
+import { assertCopySpace } from "./binary-space.js";
 import {
   bindArchiveDestDirs,
   buildArchiveWorkUnits,
@@ -68,11 +70,9 @@ export async function stageAndSwapBinaries(
   const opencodeStaging = path.join(drivePath, ".opencode.new");
 
   // Scrub any leftover staging from a previous aborted run before starting.
-  for (const stale of [
-    engineStaging, opencodeStaging,
-    path.join(drivePath, ".engine.old"),
-    path.join(drivePath, ".opencode.old"),
-  ]) {
+  // Restore recovery backups before deleting any staging directories.
+  recoverBinaryTransaction(drivePath);
+  for (const stale of [engineStaging, opencodeStaging]) {
     try { fs.rmSync(stale, { recursive: true, force: true }); } catch { /* ignore */ }
   }
   fs.mkdirSync(engineStaging, { recursive: true });
@@ -80,20 +80,25 @@ export async function stageAndSwapBinaries(
 
   // Mid-flight Ctrl-C: nuke half-extracted staging trees. The OLD engine/opencode
   // are untouched until the swap below.
-  registerCleanup(() => {
+  const clearStaging = () => {
     try { fs.rmSync(engineStaging, { recursive: true, force: true }); } catch { /* ignore */ }
     try { fs.rmSync(opencodeStaging, { recursive: true, force: true }); } catch { /* ignore */ }
-  });
+  };
+  const unregisterStaging = registerCleanup(clearStaging);
+  let unregisterHost: (() => void) | undefined;
+  let clearHost: (() => void) | undefined;
+  try {
 
   const hostEngine = extractOnHost ? path.join(options!.hostStageRoot!, ".engine.new") : engineStaging;
   const hostOpencode = extractOnHost ? path.join(options!.hostStageRoot!, ".opencode.new") : opencodeStaging;
   if (extractOnHost) {
     fs.mkdirSync(hostEngine, { recursive: true });
     fs.mkdirSync(hostOpencode, { recursive: true });
-    registerCleanup(() => {
+    clearHost = () => {
       try { fs.rmSync(hostEngine, { recursive: true, force: true }); } catch { /* ignore */ }
       try { fs.rmSync(hostOpencode, { recursive: true, force: true }); } catch { /* ignore */ }
-    });
+    };
+    unregisterHost = registerCleanup(clearHost);
   }
 
   const opencodeArtifacts = opencodeArtifactsFor(opencodeVersion);
@@ -109,6 +114,7 @@ export async function stageAndSwapBinaries(
 
   const copyConcurrency = options?.copyConcurrency ?? (extractOnHost ? 4 : 1);
   if (extractOnHost) {
+    assertCopySpace(drivePath, [hostEngine, hostOpencode]);
     log.info("Copying staged binaries to USB...");
     await copyDirWithProgress(hostEngine, engineStaging, "Copying engine to USB", {
       fileConcurrency: copyConcurrency,
@@ -121,37 +127,18 @@ export async function stageAndSwapBinaries(
   // Partial install: graft staged targets into existing live tree so
   // unrelated targets already on the stick survive the swap. Full install:
   // straight atomic replace (existing behavior).
-  const isFullSet = targets.length === ALL_TARGETS.length;
-  if (isFullSet) {
-    swapDir(path.join(drivePath, "engine"), engineStaging, path.join(drivePath, ".engine.old"));
-    swapDir(path.join(drivePath, "opencode"), opencodeStaging, path.join(drivePath, ".opencode.old"));
-  } else {
-    mergeStagedTargets(path.join(drivePath, "engine"), engineStaging, targets);
-    mergeStagedTargets(path.join(drivePath, "opencode"), opencodeStaging, targets);
-  }
+  // Keep both sets of backups until the caller has saved its manifest.
+  beginBinaryTransaction(drivePath, targets);
 
   stripQuarantineIfMac(path.join(drivePath, "engine"), path.join(drivePath, "opencode"));
-}
-
-/**
- * Per-target swap: for each `t` in `targets`, atomically replace
- * `<live>/<t>` with `<staging>/<t>`. Existing target dirs not in `targets`
- * are left alone. After all per-target swaps succeed, the staging root is
- * removed.
- *
- * Crash window between target swaps is identical to swapDir's: the user is
- * left with a mix of new + old target binaries. That's still bootable on
- * every individual launcher because each launcher only reads its own target.
- */
-function mergeStagedTargets(liveRoot: string, stagingRoot: string, targets: readonly Target[]): void {
-  fs.mkdirSync(liveRoot, { recursive: true });
-  for (const t of targets) {
-    const liveDir = path.join(liveRoot, t);
-    const stagingDir = path.join(stagingRoot, t);
-    const backupDir = path.join(liveRoot, `.${t}.old`);
-    swapDir(liveDir, stagingDir, backupDir);
+  } finally {
+    // Do not leave callbacks that can delete another operation's staging
+    // directories after this command has released its installation lock.
+    unregisterStaging();
+    unregisterHost?.();
+    clearStaging();
+    clearHost?.();
   }
-  try { fs.rmSync(stagingRoot, { recursive: true, force: true }); } catch { /* ignore */ }
 }
 
 /**
@@ -169,6 +156,7 @@ export function swapDir(live: string, staging: string, backup: string): void {
   if (!fs.existsSync(staging)) {
     throw new Error(`Internal: staging dir missing at swap time: ${staging}`);
   }
+  if (fs.existsSync(backup) && !fs.existsSync(live)) fs.renameSync(backup, live);
   try { fs.rmSync(backup, { recursive: true, force: true }); } catch { /* ignore */ }
   if (fs.existsSync(live)) {
     fs.renameSync(live, backup);

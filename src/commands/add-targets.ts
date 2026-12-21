@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { acquireInstallationLock } from "../core/installation-lock.js";
 import { log } from "../utils/logger.js";
 import { pickDrive, assertDriveReady } from "../core/usb.js";
 import {
@@ -14,6 +15,8 @@ import { renderLaunchers } from "../core/launcher-gen.js";
 import { loadManifest, saveManifest, defaultModel } from "../state/manifest.js";
 import { writeOpencodeConfig } from "../core/opencode-config.js";
 import { setupShutdownHooks, registerCleanup } from "../core/process-manager.js";
+import { commitBinaryTransaction } from "../core/binary-transaction.js";
+import { warnBinaryStagingSpace } from "../core/binary-space.js";
 import { stageAndSwapBinaries } from "../core/engine-staging.js";
 import { postInstallCleanup } from "../core/cleanup.js";
 import { promptWithEsc } from "../utils/prompt.js";
@@ -63,8 +66,9 @@ export async function addTargetsCommand(
 
   const drivePath = await pickDrive(opts.target);
   assertDriveReady(drivePath);
-  openInstallLog(drivePath, "add-targets");
+  const releaseInstallation = acquireInstallationLock(drivePath);
   try {
+  openInstallLog(drivePath, "add-targets");
     const manifest = loadManifest(drivePath);
     if (!manifest) {
       log.error("No installation found at this drive.");
@@ -107,6 +111,7 @@ export async function addTargetsCommand(
       if (!ans || !ans.proceed) { log.info("Cancelled."); return; }
     }
 
+    warnBinaryStagingSpace(drivePath, missing, os.tmpdir());
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "code-stick-add-targets-"));
     registerCleanup(() => {
       try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -149,6 +154,7 @@ export async function addTargetsCommand(
     manifest.targets = finalTargets;
     manifest.updatedAt = new Date().toISOString();
     saveManifest(drivePath, manifest);
+    commitBinaryTransaction(drivePath);
 
     const skipCleanup = opts.cleanup === false;
     if (skipCleanup) {
@@ -161,6 +167,7 @@ export async function addTargetsCommand(
     log.success(`Added ${missing.length} target(s) to ${drivePath}`);
     log.dim(`Stick now boots on: ${finalTargets.join(", ")}`);
   } finally {
-    closeInstallLog();
+    try { closeInstallLog(); }
+    finally { releaseInstallation(); }
   }
 }

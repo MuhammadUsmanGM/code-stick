@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+import { acquireInstallationLock } from "../core/installation-lock.js";
 import { log } from "../utils/logger.js";
 import { promptWithEsc } from "../utils/prompt.js";
 import {
@@ -92,8 +93,9 @@ export async function addModelCommand(modelId: string | undefined, opts: AddMode
 
   const drivePath = await pickDrive(opts.target);
   assertDriveReady(drivePath);
-  openInstallLog(drivePath, "add-model");
+  const releaseInstallation = acquireInstallationLock(drivePath);
   try {
+  openInstallLog(drivePath, "add-model");
 
   const manifest = loadManifest(drivePath);
   if (!manifest) {
@@ -162,7 +164,8 @@ export async function addModelCommand(modelId: string | undefined, opts: AddMode
   if (opts.setDefault) log.info(`Default model is now ${resolved.tag}`);
   else log.dim(`Default model still ${manifest.defaultModelId}. Pass --set-default to change.`);
   } finally {
-    closeInstallLog();
+    try { closeInstallLog(); }
+    finally { releaseInstallation(); }
   }
 }
 

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { acquireInstallationLock } from "../core/installation-lock.js";
 import { log } from "../utils/logger.js";
 import { promptWithEsc } from "../utils/prompt.js";
 import { pickDrive } from "../core/usb.js";
@@ -19,6 +20,8 @@ export async function pruneCommand(opts: PruneOptions): Promise<void> {
   log.banner("Prune");
 
   const drivePath = await pickDrive(opts.target);
+  const releaseInstallation = acquireInstallationLock(drivePath);
+  try {
   const manifest = loadManifest(drivePath);
   if (!manifest) {
     log.error("No manifest found — installation is missing or corrupted.");
@@ -52,6 +55,7 @@ export async function pruneCommand(opts: PruneOptions): Promise<void> {
   }
 
   log.success("Prune complete. Orphaned blobs were removed where possible.");
+  } finally { releaseInstallation(); }
 }
 
 async function runOllamaPrune(bin: string, dataPath: string): Promise<number> {

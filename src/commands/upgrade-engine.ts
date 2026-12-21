@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { acquireInstallationLock } from "../core/installation-lock.js";
 import { log } from "../utils/logger.js";
 import { pickDrive, assertDriveReady } from "../core/usb.js";
 import { usbPaths } from "../utils/paths.js";
@@ -11,6 +12,8 @@ import { loadManifest, saveManifest, defaultModel } from "../state/manifest.js";
 import { writeOpencodeConfig } from "../core/opencode-config.js";
 import { prestageOpencodeProviders } from "../core/opencode-prestage.js";
 import { setupShutdownHooks, registerCleanup } from "../core/process-manager.js";
+import { commitBinaryTransaction } from "../core/binary-transaction.js";
+import { warnBinaryStagingSpace } from "../core/binary-space.js";
 import { stageAndSwapBinaries } from "../core/engine-staging.js";
 import { OPENCODE_VERSION, validateOpencodeVersion } from "../catalog/opencode.js";
 import { postInstallCleanup } from "../core/cleanup.js";
@@ -58,8 +61,9 @@ export async function upgradeEngineCommand(opts: UpgradeEngineOptions): Promise<
 
   const drivePath = await pickDrive(opts.target);
   assertDriveReady(drivePath);
-  openInstallLog(drivePath, "upgrade-engine");
+  const releaseInstallation = acquireInstallationLock(drivePath);
   try {
+  openInstallLog(drivePath, "upgrade-engine");
 
   const manifest = loadManifest(drivePath);
   if (!manifest) {
@@ -117,6 +121,7 @@ export async function upgradeEngineCommand(opts: UpgradeEngineOptions): Promise<
   // Archive temp dir lives on the host — engine refresh shouldn't tax the
   // already-slow USB. If the host runs out of space we'll throw early via
   // mkdtempSync; the user can re-run with more room.
+  warnBinaryStagingSpace(drivePath, refreshTargets, os.tmpdir());
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "code-stick-upgrade-"));
   registerCleanup(() => {
     try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -134,6 +139,19 @@ export async function upgradeEngineCommand(opts: UpgradeEngineOptions): Promise<
 
   reportSymlinkCapability(drivePath);
 
+  log.blank();
+  log.step(1, 4, `Downloading + staging Ollama + opencode ${opencodeVersion} for ${refreshTargets.length} target(s)...`);
+  await stageAndSwapBinaries(drivePath, tempDir, refreshTargets, opencodeVersion, {
+    extractOnHost: true,
+    hostStageRoot,
+    copyConcurrency: 4,
+  });
+  // Best-effort free the host stage dir as soon as the swap is done — the
+  // registered cleanup callback covers crash paths; this trims peak host usage
+  // on success.
+  try { fs.rmSync(hostStageRoot, { recursive: true, force: true }); }
+  catch (err) { log.dim(`Could not remove host stage dir: ${(err as Error).message}`); }
+
   // v0.4 → v1.x migration: the cached @ai-sdk/openai-compatible node_modules
   // tree pre-staged for v0.4.x may carry incompatible internals once v1.x
   // first-launches against it. Wipe the cache so prestage below re-builds a
@@ -147,19 +165,6 @@ export async function upgradeEngineCommand(opts: UpgradeEngineOptions): Promise<
     try { fs.rmSync(cacheDir, { recursive: true, force: true }); }
     catch (err) { log.warn(`Could not wipe ${cacheDir}: ${(err as Error).message}`); }
   }
-
-  log.blank();
-  log.step(1, 4, `Downloading + staging Ollama + opencode ${opencodeVersion} for ${refreshTargets.length} target(s)...`);
-  await stageAndSwapBinaries(drivePath, tempDir, refreshTargets, opencodeVersion, {
-    extractOnHost: true,
-    hostStageRoot,
-    copyConcurrency: 4,
-  });
-  // Best-effort free the host stage dir as soon as the swap is done — the
-  // registered cleanup callback covers crash paths; this trims peak host usage
-  // on success.
-  try { fs.rmSync(hostStageRoot, { recursive: true, force: true }); }
-  catch (err) { log.dim(`Could not remove host stage dir: ${(err as Error).message}`); }
 
   log.step(2, 4, "Refreshing launchers + opencode config + providers...");
   writeOpencodeConfig(drivePath, manifest);
@@ -223,6 +228,7 @@ export async function upgradeEngineCommand(opts: UpgradeEngineOptions): Promise<
   manifest.opencodeVersion = opencodeVersion;
   manifest.updatedAt = new Date().toISOString();
   saveManifest(drivePath, manifest);
+  commitBinaryTransaction(drivePath);
 
   const skipCleanup = opts.cleanup === false;
   if (skipCleanup) {
@@ -241,6 +247,7 @@ export async function upgradeEngineCommand(opts: UpgradeEngineOptions): Promise<
   log.info(`opencode: ${manifest.opencodeVersion}`);
   log.dim(`${modelCount} model(s) preserved in <USB>/data`);
   } finally {
-    closeInstallLog();
+    try { closeInstallLog(); }
+    finally { releaseInstallation(); }
   }
 }

@@ -31,6 +31,9 @@ import { pullModelTag } from "../core/model-pull.js";
 import { writeOpencodeConfig } from "../core/opencode-config.js";
 import { copyDirWithProgress } from "../core/copy.js";
 import { prestageOpencodeProviders } from "../core/opencode-prestage.js";
+import { acquireInstallationLock } from "../core/installation-lock.js";
+import { estimateBinaryFootprintGB } from "../core/binary-space.js";
+import { commitBinaryTransaction } from "../core/binary-transaction.js";
 import { stageAndSwapBinaries } from "../core/engine-staging.js";
 import { OPENCODE_VERSION, validateOpencodeVersion } from "../catalog/opencode.js";
 import { openInstallLog, closeInstallLog } from "../utils/install-log.js";
@@ -62,34 +65,6 @@ type InstallMode = "fast" | "slow";
 // .tgz — v0.14+ is .tar.zst only). Manifest stores both as a structured map so
 // upgrade tooling can reason about per-target drift. opencode is uniform.
 const OLLAMA_VERSIONS = { host: "v0.21.2", linux: "v0.13.0" } as const;
-
-/**
- * Per-target on-disk footprint after extraction (GB, conservative ceiling).
- * Windows + Linux x64 ship the heaviest Ollama bundles because they include
- * full CUDA / ROCm runtime libraries (~1.5 GB each). ARM64 + macOS targets
- * skip those libs and land much smaller. opencode adds ~0.1–0.2 GB on top per
- * target. Numbers tracked in docs/STORAGE.md — keep both in sync.
- */
-const PER_TARGET_FOOTPRINT_GB: Record<Target, number> = {
-  "windows-x64":   1.6,
-  "windows-arm64": 0.5,
-  "darwin-arm64":  0.4,
-  "darwin-x64":    0.5,
-  "linux-x64":     1.6,
-  "linux-arm64":   0.5,
-};
-
-/**
- * Realistic binary footprint for the selected target subset. Default
- * --targets all lands ~5–7 GB; --targets host on a typical x64 host is
- * ~1.5–2 GB. Replaces the old flat BINARY_FOOTPRINT_GB = 1.5 which silently
- * under-counted and ENOSPC'd users mid-install on small sticks.
- */
-function estimateBinaryFootprintGB(targets: readonly Target[]): number {
-  let gb = 0;
-  for (const t of targets) gb += PER_TARGET_FOOTPRINT_GB[t];
-  return Math.ceil(gb);
-}
 
 export async function installCommand(opts: InstallOptions): Promise<void> {
   setupShutdownHooks();
@@ -172,13 +147,19 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
   let installMode: InstallMode = "slow";
   let isReinstall = false;
   let logOpen = false;
+  let releaseInstallation: (() => void) | undefined;
 
   try {
   while (step !== "done") {
     if (step === "drive") {
+      if (logOpen) { closeInstallLog(); logOpen = false; }
+      if (releaseInstallation) { releaseInstallation(); releaseInstallation = undefined; }
+      isReinstall = false;
       const picked = await pickInstallDrive(opts.target);
       if (picked === null) { log.info("Cancelled."); return; }
       drivePath = picked;
+      assertDriveReady(drivePath);
+      releaseInstallation = acquireInstallationLock(drivePath);
 
       // Open install log as soon as drivePath is known. From here on, every
       // log.info/warn/error tees into <USB>/state/install.log automatically.
@@ -401,31 +382,6 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
     });
   }
 
-  // Re-install: model store and opencode provider cache MUST be wiped before
-  // model pull so blobs from the previous default model don't linger forever
-  // (the new manifest only references one model, so `code-stick remove-model`
-  // can't reach them). Config is regenerated from scratch below.
-  //
-  // CRITICAL: binary trees (engine/, opencode/) are NOT wiped here. They are
-  // staged into hidden sibling dirs and atomically swapped only after every
-  // target extracts + verifies successfully. Otherwise a download failure on
-  // target #4 of 5 leaves the stick with no working launcher on any platform.
-  if (isReinstall) {
-    log.dim("Removing old model store, caches, and config before fresh install...");
-    const wipeDirs = [
-      p.data,
-      p.cache,
-      p.state,
-      path.join(drivePath, "config", "opencode"),
-    ];
-    for (const dir of wipeDirs) {
-      try { fs.rmSync(dir, { recursive: true, force: true }); }
-      catch (err) {
-        log.warn(`Could not remove ${dir}: ${(err as Error).message}`);
-      }
-    }
-  }
-
   fs.mkdirSync(tempDir, { recursive: true });
   fs.mkdirSync(p.data, { recursive: true });
   fs.mkdirSync(p.config, { recursive: true });
@@ -457,6 +413,36 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
       log.dim(`Could not remove host binary staging: ${(err as Error).message}`);
     }
   }
+
+  // Re-install: model store and opencode provider cache MUST be wiped before
+  // model pull so blobs from the previous default model don't linger forever
+  // (the new manifest only references one model, so `code-stick remove-model`
+  // can't reach them). Config is regenerated from scratch below.
+  //
+  // CRITICAL: binary trees (engine/, opencode/) were staged and validated
+  // before any confirmed reinstall wipes model data. The old binaries are
+  // still backed up until the manifest is committed. A failed download
+  // therefore cannot erase a working installation's model store.
+  if (isReinstall) {
+    log.dim("Removing old model store, caches, and config before fresh install...");
+    const wipeDirs = [
+      p.data,
+      p.cache,
+      p.state,
+      path.join(drivePath, "config", "opencode"),
+    ];
+    for (const dir of wipeDirs) {
+      try { fs.rmSync(dir, { recursive: true, force: true }); }
+      catch (err) {
+        log.warn(`Could not remove ${dir}: ${(err as Error).message}`);
+      }
+    }
+  }
+
+  // Re-create the directories removed by the confirmed reinstall.
+  fs.mkdirSync(p.data, { recursive: true });
+  fs.mkdirSync(p.cache, { recursive: true });
+  fs.mkdirSync(p.state, { recursive: true });
 
   log.step(3, totalSteps, `Pulling model ${model!.tag} (${installMode === "fast" ? "stage on host" : "direct to USB"})...`);
   try {
@@ -500,6 +486,7 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
   const skipCleanup = opts.cleanup === false;
   log.step(5, totalSteps, skipCleanup ? "Writing manifest (cleanup skipped)..." : "Writing manifest + cleanup...");
   saveManifest(drivePath, manifest);
+  commitBinaryTransaction(drivePath);
   if (skipCleanup) {
     log.dim("Skipping cleanup (--no-cleanup) — installer archives + .code-stick-tmp left in place");
   } else {
@@ -532,7 +519,8 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
     log.dim("  This ritual is one-time per launcher, per machine.");
   }
   } finally {
-    if (logOpen) closeInstallLog();
+    try { if (logOpen) closeInstallLog(); }
+    finally { releaseInstallation?.(); }
   }
 }
 

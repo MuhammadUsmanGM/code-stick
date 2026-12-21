@@ -153,19 +153,29 @@ export async function runArchiveStagingPipeline(
 
   const startDownload = (index: number): void => {
     if (index >= units.length || downloadPromises[index]) return;
-    downloadPromises[index] = ensureArchiveOnDisk(tempDir, units[index]!.archive);
+    const pending = ensureArchiveOnDisk(tempDir, units[index]!.archive);
+    // A later prefetched download can fail before its turn to be awaited.
+    // Attach a handler immediately while preserving its rejection for the consumer.
+    void pending.catch(() => undefined);
+    downloadPromises[index] = pending;
   };
 
-  for (let i = 0; i < units.length; i++) {
-    for (let j = i; j < Math.min(units.length, i + cap); j++) {
-      startDownload(j);
+  try {
+    for (let i = 0; i < units.length; i++) {
+      for (let j = i; j < Math.min(units.length, i + cap); j++) {
+        startDownload(j);
+      }
+
+      const archivePath = await downloadPromises[i]!;
+      downloadPromises[i] = null;
+
+      await extractWorkUnit(units[i]!, archivePath);
+      removeArchiveFile(archivePath);
     }
-
-    const archivePath = await downloadPromises[i]!;
-    downloadPromises[i] = null;
-
-    await extractWorkUnit(units[i]!, archivePath);
-    removeArchiveFile(archivePath);
+  } finally {
+    // Never delete temp directories while prefetched writers are still active.
+    // Failed partial downloads remain available in Direct mode for a safe retry.
+    await Promise.allSettled(downloadPromises.filter((p): p is Promise<string> => p !== null));
   }
 }
 

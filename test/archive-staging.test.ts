@@ -106,6 +106,27 @@ describe("runArchiveStagingPipeline", () => {
     expect(fs.existsSync(path.join(engine, "windows-arm64", "ollama.exe"))).toBe(true);
   });
 
+  it("waits for prefetched writes to settle and leaves partial downloads after failure", async () => {
+    const { download } = await import("../src/core/downloader.js");
+    const { runArchiveStagingPipeline } = await import("../src/core/archive-staging.js");
+    const units = buildArchiveWorkUnits(["windows-x64", "windows-arm64"], [], opencodeArtifactsFor(OPENCODE_VERSION));
+    bindArchiveDestDirs(units, path.join(tempDir, "engine.new"), path.join(tempDir, "op.new"), ["windows-x64", "windows-arm64"], []);
+    let siblingFinished = false;
+    vi.mocked(download)
+      .mockImplementationOnce(async ({ dest }) => {
+        fs.writeFileSync(dest + ".partial", "resumable");
+        throw new Error("interrupted download");
+      })
+      .mockImplementationOnce(async ({ dest }) => {
+        await new Promise(resolve => setTimeout(resolve, 15));
+        fs.writeFileSync(dest, "prefetched");
+        siblingFinished = true;
+      });
+    await expect(runArchiveStagingPipeline(tempDir, units, 2)).rejects.toThrow("interrupted download");
+    expect(siblingFinished).toBe(true);
+    expect(fs.readFileSync(path.join(tempDir, units[0]!.archive.filename + ".partial"), "utf8")).toBe("resumable");
+  });
+
   it("downloads shared darwin archive only once", async () => {
     const { download } = await import("../src/core/downloader.js");
     const { runArchiveStagingPipeline } = await import("../src/core/archive-staging.js");

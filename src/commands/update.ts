@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+import { acquireInstallationLock } from "../core/installation-lock.js";
 import { log } from "../utils/logger.js";
 import { pickDrive, assertDriveReady } from "../core/usb.js";
 import { loadManifest, saveManifest, defaultModel } from "../state/manifest.js";
@@ -17,6 +18,8 @@ export async function updateCommand(opts: UpdateOptions): Promise<void> {
 
   const drivePath = await pickDrive(opts.target);
   assertDriveReady(drivePath);
+  const releaseInstallation = acquireInstallationLock(drivePath);
+  try {
 
   const manifest = loadManifest(drivePath);
   if (!manifest) {
@@ -39,4 +42,5 @@ export async function updateCommand(opts: UpdateOptions): Promise<void> {
   saveManifest(drivePath, manifest);
 
   log.success("Refreshed launchers, opencode config, and manifest");
+  } finally { releaseInstallation(); }
 }

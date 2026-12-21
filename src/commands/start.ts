@@ -1,6 +1,7 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
 import fs from "node:fs";
 import path from "node:path";
+import { acquireInstallationLock } from "../core/installation-lock.js";
 import { log } from "../utils/logger.js";
 import { pickDrive, assertDriveReady } from "../core/usb.js";
 import { usbPaths } from "../utils/paths.js";
@@ -22,6 +23,8 @@ export async function startCommand(opts: StartOptions): Promise<void> {
 
   const drivePath = await pickDrive(opts.target);
   assertDriveReady(drivePath);
+  const releaseInstallation = acquireInstallationLock(drivePath);
+  try {
 
   const manifest = loadManifest(drivePath);
   if (!manifest) {
@@ -110,4 +113,5 @@ export async function startCommand(opts: StartOptions): Promise<void> {
     await stopAll();
   }
   process.exit(exitCode);
+  } finally { releaseInstallation(); }
 }

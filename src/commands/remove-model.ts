@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+import { acquireInstallationLock } from "../core/installation-lock.js";
 import { log } from "../utils/logger.js";
 import { promptWithEsc } from "../utils/prompt.js";
 import { pickDrive, assertDriveReady } from "../core/usb.js";
@@ -21,8 +22,9 @@ export async function removeModelCommand(modelId: string | undefined, opts: Remo
 
   const drivePath = await pickDrive(opts.target);
   assertDriveReady(drivePath);
-  openInstallLog(drivePath, "remove-model");
+  const releaseInstallation = acquireInstallationLock(drivePath);
   try {
+  openInstallLog(drivePath, "remove-model");
 
   const manifest = loadManifest(drivePath);
   if (!manifest) {
@@ -79,7 +81,8 @@ export async function removeModelCommand(modelId: string | undefined, opts: Remo
 
   log.success(`Removed ${entry.tag} from ${drivePath}`);
   } finally {
-    closeInstallLog();
+    try { closeInstallLog(); }
+    finally { releaseInstallation(); }
   }
 }
 

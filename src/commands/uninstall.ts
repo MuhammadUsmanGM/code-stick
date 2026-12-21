@@ -1,6 +1,7 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
 import fs from "node:fs";
 import path from "node:path";
+import { acquireInstallationLock } from "../core/installation-lock.js";
 import { log } from "../utils/logger.js";
 import { promptWithEsc } from "../utils/prompt.js";
 import { pickDrive, assertDriveReady } from "../core/usb.js";
@@ -14,7 +15,7 @@ interface UninstallOptions {
   force?: boolean;
 }
 
-const REMOVE_DIRS = ["engine", "opencode", "data", "config", "cache", "state", ".code-stick-tmp"];
+const REMOVE_DIRS = ["engine", "opencode", "data", "config", "cache", "state", ".code-stick-tmp", ".engine.new", ".opencode.new", ".engine.old", ".opencode.old"];
 const REMOVE_FILES = [
   "code-stick.json",
   "code-stick.json.lock",
@@ -28,6 +29,8 @@ export async function uninstallCommand(opts: UninstallOptions): Promise<void> {
 
   const drivePath = await pickDrive(opts.target);
   assertDriveReady(drivePath);
+  const releaseInstallation = acquireInstallationLock(drivePath);
+  try {
   openInstallLog(drivePath, "uninstall");
   // No try/finally here: uninstall *deletes* <USB>/state/install.log along with
   // everything else. Best we can do is record the intent before the wipe so a
@@ -105,6 +108,7 @@ export async function uninstallCommand(opts: UninstallOptions): Promise<void> {
   if (removedBytes > 0) {
     log.dim(`Freed approximately ${(removedBytes / 1e9).toFixed(2)} GB`);
   }
+  } finally { releaseInstallation(); }
 }
 
 function directorySize(root: string, subdirs: string[]): number {
