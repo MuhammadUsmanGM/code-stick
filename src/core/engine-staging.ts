@@ -1,7 +1,9 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-c8a1-9e3d
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 import fs from "node:fs";
 import path from "node:path";
 import { ALL_TARGETS, type Target } from "../catalog/targets.js";
+import { type OllamaArtifact } from "../catalog/ollama.js";
 import { OPENCODE_VERSION, opencodeArtifactsFor } from "../catalog/opencode.js";
 import { stripQuarantineIfMac } from "./macos.js";
 import { registerCleanup } from "./process-manager.js";
@@ -26,6 +28,8 @@ export interface StageBinariesOptions {
   hostStageRoot?: string;
   /** Parallelism for host → USB copy (see copyDirWithProgress). */
   copyConcurrency?: number;
+  /** Use the installed release when adding targets to an older stick. */
+  ollamaArtifacts?: Partial<Record<Target, OllamaArtifact>>;
 }
 
 /**
@@ -102,7 +106,7 @@ export async function stageAndSwapBinaries(
   }
 
   const opencodeArtifacts = opencodeArtifactsFor(opencodeVersion);
-  const units = buildArchiveWorkUnits(targets, targets, opencodeArtifacts);
+  const units = buildArchiveWorkUnits(targets, targets, opencodeArtifacts, options?.ollamaArtifacts);
   bindArchiveDestDirs(units, hostEngine, hostOpencode, targets, targets);
 
   const extractWhere = extractOnHost ? "host SSD" : "USB";

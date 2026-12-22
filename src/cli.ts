@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 import { Command } from "commander";
 import { log } from "./utils/logger.js";
 import { enableDoubleCtrlC } from "./utils/exit-guard.js";
@@ -60,7 +61,7 @@ async function main() {
     .option(
       "--opencode-version <ver>",
       "Override the bundled opencode release (e.g. v1.15.4). Default is the version SHA-pinned in this code-stick build. " +
-        "Non-default versions are not SHA-pinned and require CODE_STICK_ALLOW_UNVERIFIED=1.",
+        "Versions without catalog SHA pins require CODE_STICK_ALLOW_UNVERIFIED=1.",
     )
     .action(async (opts) => {
       await installCommand(opts);
@@ -124,7 +125,7 @@ async function main() {
     .option(
       "--opencode-version <ver>",
       "Swap to this opencode release instead of the bundled default (e.g. v1.15.4). " +
-        "Non-default versions are not SHA-pinned and require CODE_STICK_ALLOW_UNVERIFIED=1.",
+        "Versions without catalog SHA pins require CODE_STICK_ALLOW_UNVERIFIED=1.",
     )
     .action(async (opts) => {
       await upgradeEngineCommand(opts);

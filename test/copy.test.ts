@@ -12,3 +12,30 @@ describe("estimateFastHostTempGB", () => {
     expect(estimateFastHostTempGB(20, true)).toBeGreaterThan(estimateFastHostTempGB(4.7, true));
   });
 });
+
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { copyDirWithProgress } from "../src/core/copy.js";
+import { hostCanSymlink } from "../src/core/extract.js";
+
+describe("portable staging copy", () => {
+  it("copies safe shared-library aliases as regular files", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "cs-copy-links-"));
+    try {
+      const source = path.join(root, "src");
+      const dest = path.join(root, "dest");
+      if (!hostCanSymlink(source)) return;
+      fs.writeFileSync(path.join(source, "lib.so.1"), "library");
+      fs.symlinkSync("lib.so.1", path.join(source, "lib.so"));
+      await copyDirWithProgress(source, dest, "fixture");
+      expect(fs.lstatSync(path.join(dest, "lib.so")).isFile()).toBe(true);
+      expect(fs.readFileSync(path.join(dest, "lib.so"), "utf8")).toBe("library");
+      fs.writeFileSync(path.join(root, "outside"), "private");
+      fs.symlinkSync("../outside", path.join(source, "escape"));
+      await expect(copyDirWithProgress(source, dest, "fixture")).rejects.toThrow(/unsafe/);
+      expect(fs.existsSync(path.join(dest, "escape"))).toBe(false);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+});

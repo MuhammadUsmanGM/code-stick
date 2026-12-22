@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 /**
  * Download + extract engine/opencode archives with:
  *   - dedupe by filename (e.g. one ollama-darwin.tgz for both mac arches)
@@ -9,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Target } from "../catalog/targets.js";
 import type { ArchiveType } from "../catalog/archive-types.js";
-import { OLLAMA, ollamaBinaryRel } from "../catalog/ollama.js";
+import { OLLAMA, ollamaBinaryRel, type OllamaArtifact } from "../catalog/ollama.js";
 import type { OpencodeArtifact } from "../catalog/opencode.js";
 import { opencodeBinaryRel } from "../catalog/opencode.js";
 import { download } from "./downloader.js";
@@ -58,6 +59,7 @@ export function buildArchiveWorkUnits(
   ollamaTargets: readonly Target[],
   opencodeTargets: readonly Target[],
   opencodeArtifacts: Record<Target, OpencodeArtifact>,
+  ollamaArtifacts: Readonly<Partial<Record<Target, OllamaArtifact>>> = OLLAMA,
 ): ArchiveWorkUnit[] {
   const order: string[] = [];
   const units = new Map<string, ArchiveWorkUnit>();
@@ -72,7 +74,8 @@ export function buildArchiveWorkUnits(
   };
 
   for (const t of ollamaTargets) {
-    const art = OLLAMA[t];
+    const art = ollamaArtifacts[t];
+    if (!art) throw new Error(`Missing Ollama catalog entry for ${t}`);
     add(art.filename, {
       filename: art.filename,
       url: art.url,

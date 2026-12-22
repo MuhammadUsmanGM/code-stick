@@ -1,7 +1,10 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 import fs from "node:fs";
 import path from "node:path";
 import { createProgress } from "../utils/logger.js";
+import { ALL_TARGETS, type Target } from "../catalog/targets.js";
+import { estimateBinaryFootprintGB, ARCHIVE_HEADROOM_GB } from "./binary-space.js";
 import { toLongPath } from "../utils/paths.js";
 
 interface WalkResult {
@@ -21,7 +24,18 @@ function walkTree(src: string, dest: string): WalkResult {
       const sp = path.join(s, entry.name);
       const dp = path.join(d, entry.name);
       if (entry.isDirectory()) walk(sp, dp);
-      else if (entry.isFile()) {
+      else if (entry.isFile() || entry.isSymbolicLink()) {
+        // Portable USB filesystems may not support symlinks. Preserve the
+        // bytes of in-tree file aliases (e.g. Ollama shared libraries) rather
+        // than silently dropping them during host staging.
+        if (entry.isSymbolicLink()) {
+          const resolved = fs.realpathSync(toLongPath(sp));
+          const root = fs.realpathSync(toLongPath(src));
+          const relative = path.relative(root, resolved);
+          if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative) || !fs.statSync(resolved).isFile()) {
+            throw new Error(`Cannot copy unsafe or non-file symbolic link: ${sp}`);
+          }
+        }
         const size = fs.statSync(toLongPath(sp)).size;
         files.push({ src: sp, dest: dp, size });
         totalBytes += size;
@@ -154,8 +168,9 @@ export async function copyDirWithProgress(
   } finally { bar.stop(); }
 }
 
-/** Rough peak host temp (GB) for Fast install: model stage + optional full binary stage on host. */
-export function estimateFastHostTempGB(modelSizeGB: number, fullBinaryStageOnHost: boolean): number {
-  const binaryPeak = fullBinaryStageOnHost ? 8 : 2;
-  return Math.ceil(modelSizeGB * 2 + 1 + binaryPeak);
+/** Rough peak host temp (GB) for Fast install: model stage or selected binary stage on host (sequential phases). */
+export function estimateFastHostTempGB(modelSizeGB: number, fullBinaryStageOnHost: boolean, targets: readonly Target[] = ALL_TARGETS): number {
+  const modelPeak = modelSizeGB * 2 + 1 + 2;
+  const binaryPeak = fullBinaryStageOnHost ? estimateBinaryFootprintGB(targets) + ARCHIVE_HEADROOM_GB : 0;
+  return Math.ceil(Math.max(modelPeak, binaryPeak));
 }

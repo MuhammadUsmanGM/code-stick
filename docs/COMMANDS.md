@@ -29,7 +29,7 @@ code-stick install --target E:\           # skip USB picker
 code-stick install --model phi3-mini      # non-interactive model pick
 code-stick install -y                     # skip every confirmation prompt
 code-stick install --no-cleanup           # keep archives + temp for debugging
-code-stick install --targets host         # only stage binaries for this OS (saves ~3-4 GB, breaks portability)
+code-stick install --targets host         # only stage binaries for this OS (reduces disk use, limits portability)
 code-stick install --targets mac,linux    # multi-OS subset (still portable across listed ones)
 code-stick upgrade-engine -y --no-cleanup # skip prompt, keep archives (debug)
 code-stick add-targets all                # restore full portability later
@@ -47,13 +47,13 @@ code-stick uninstall --target E:\ --yes
 
 | Mode       | What it does                                                                                                                                                           | Needs                                                                                | Best when                             |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------- |
-| **Fast**   | Download archives on host; **extract engine/opencode on host**, copy trees to USB; pull model on host, then copy `data/` to USB. Uses parallel copy (4-wide) host→USB. | ~2× model + ~8 GB when fully portable (binaries on host); less with `--targets host` | Slow USB sticks — usually much faster |
+| **Fast**   | Download archives on host; **extract engine/opencode on host**, copy trees to USB; pull model on host, then copy `data/` to USB. Uses parallel copy (4-wide) host→USB. | Larger of ~2× model + scratch or selected binary budget + archive headroom | Slow USB sticks — usually much faster |
 | **Direct** | Pull model straight onto the USB (Ollama pull scratch uses host `%TEMP%`; final blobs on USB).                                                                         | Minimal extra host temp during pull                                                  | Tiny host disk; fast USB 3 stick      |
 
 **Direct install optimizations (engine staging):** installer archives are deduped
 (e.g. one `ollama-darwin.tgz` for both Mac arches), downloaded with up to two
 in flight while the previous archive extracts, and **deleted from the stick
-immediately after extract** so `.code-stick-tmp` does not hold ~5 GB of zips
+immediately after extract** so `.code-stick-tmp` does not hold all downloaded archives
 until the end.
 
 If the host and USB resolve to the same physical device, Fast is
@@ -61,7 +61,7 @@ auto-skipped (no perf gain, doubles disk use).
 
 ## Trimming the stick with `--targets`
 
-USB size planning (especially **8 GB sticks** and the ~4–5 GB cost of all
+USB size planning (especially **8 GB sticks** and the ~17 GB planning budget for all
 six Ollama binaries): [`STORAGE.md`](STORAGE.md).
 
 **The default is fully portable.** `code-stick install` with no
@@ -70,8 +70,7 @@ same stick boots anywhere. That's the whole point of the product.
 
 `--targets` is a power-user escape hatch for one specific use case:
 _"I only want this on my own machine — I'll never plug this stick into
-another OS."_ It saves ~5–7 GB of disk and ~10 minutes of download (the
-Windows + Linux x64 engine bundles each ship ~2 GB of CUDA/ROCm libs).
+another OS."_ It saves disk and download time by omitting the other platform bundles.
 In exchange, the stick will only boot on the OSes you list.
 
 Accepted tokens (comma-separated):
@@ -139,8 +138,10 @@ flags below are the non-obvious ones — full options surface via
 ## opencode version pinning
 
 `install` and `upgrade-engine` accept `--opencode-version <ver>` to swap
-in a non-default opencode release. Non-default versions are not SHA-pinned
-and require `CODE_STICK_ALLOW_UNVERIFIED=1` to download.
+in a non-default opencode release. v1.15.4 remains SHA-pinned alongside the
+default v1.19.6. Other versions require `CODE_STICK_ALLOW_UNVERIFIED=1` to download.
+`add-targets` uses the stick’s recorded versions to avoid mixing binaries;
+if an older release is not in the catalog, upgrade the existing engines first.
 
 ```bash
 code-stick install --opencode-version v0.4.20
@@ -168,3 +169,5 @@ do not need `code-stick` installed on the target machine to launch.
 opencode + Ollama against a connected USB. Useful when you don't want to
 mount-and-double-click for every test cycle during development. See
 [ARCHITECTURE.md](ARCHITECTURE.md) for the runtime details.
+
+<!-- Author: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861 | MUGM-b2e4-7f1a -->

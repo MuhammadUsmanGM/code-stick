@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a | MUGM-d3c1-ocv2
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 // opencode (sst/opencode) standalone binaries. The releases publish per-target
 // archives — we bundle all six (windows-x64, windows-arm64, darwin-arm64,
 // darwin-x64, linux-x64, linux-arm64) so a USB installed from any host can
@@ -25,12 +26,14 @@ export interface OpencodeArtifact {
  *  pinned below. Exported so command handlers can fall back to it when the
  *  user doesn't override with `--opencode-version`.
  *
+ *  v1.19.6 stays on the v1 release line to preserve configuration compatibility.
  *  v1.15.4 (sst/opencode) — fixes the DecimalError class of stream-parsing
  *  bugs that bit users of v0.4.x ("tolerated legacy stored numeric values
  *  in sessions, diffs, retry events"). v0.4.x is from the archived
  *  opencode-ai/opencode repo and is no longer maintained. */
-export const OPENCODE_VERSION = "v1.15.4";
-const BASE = (v: string) => `https://github.com/sst/opencode/releases/download/${v}`;
+export const OPENCODE_VERSION = "v1.19.6";
+export const LEGACY_OPENCODE_VERSION = "v1.15.4";
+const BASE = (v: string) => `https://github.com/anomalyco/opencode/releases/download/${v}`;
 
 const FILENAMES: Record<Target, string> = {
   "windows-x64":   "opencode-windows-x64.zip",
@@ -54,9 +57,19 @@ const TYPES: Record<Target, ArchiveType> = {
  *  (`scripts/check-catalog-hashes.mjs`) verifies these against the live
  *  release tarballs on every CI run.
  *
- *  Computed against sst/opencode v1.15.4 release assets — verified by
- *  downloading and hashing each archive locally before pinning. */
+ *  v1.19.6 digests obtained from GitHub release asset metadata; previous
+ *  v1.15.4 hashes are retained below and match its release asset metadata. */
 const PINNED_SHA: Record<Target, string> = {
+  "windows-x64":   "fa31c9ec0bac7611ab12699ef8e2fc4c173fb95ac977b09b189b255b8f559bcc",
+  "windows-arm64": "dc72cf0cc9d5b434607e83efc4d172b19020bbc749842681fa195a4c051a4deb",
+  "darwin-arm64":  "c0be3f34dde2fdcb31b25120f303c6ed5b69b828f16e5e0fbecff21a882adda1",
+  "darwin-x64":    "39aabb10005059f80f007a119a33405dcd46325300993eb6cbcc961c7243dd31",
+  "linux-x64":     "47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057",
+  "linux-arm64":   "5b68c1f4c5e75b4134e664cc8f36d634d64208d4fcfe5bcf3b48bab699c2dbac",
+};
+
+// Retain the previously verified pins for older sticks and explicit rollback.
+const LEGACY_SHA: Record<Target, string> = {
   "windows-x64":   "bd14f5aca2263a10fc793aa6a576b72aa409b737b421284a8ec75e29f328e531",
   "windows-arm64": "4a20a26953240cfa3dbb339aadf308a855dd88ca83c598f4b2387959379d320d",
   "darwin-arm64":  "20fb7ae9a6b9876832850b7899304c38261ac53761cb77a2052be49b02fd27e6",
@@ -65,8 +78,12 @@ const PINNED_SHA: Record<Target, string> = {
   "linux-arm64":   "978f070e280c36ea6fd9a03d64f813028dbc2434077ad5cb6aecf37423e156d7",
 };
 
+export function isPinnedOpencodeVersion(version: string): boolean {
+  return version === OPENCODE_VERSION || version === LEGACY_OPENCODE_VERSION;
+}
+
 /** Build the artifact record for a given opencode version. If `version` matches
- *  the bundled `OPENCODE_VERSION`, the returned record carries pinned SHAs and
+ *  the bundled `OPENCODE_VERSION` or the retained previous release, the returned record carries pinned SHAs and
  *  the downloader will hard-verify each archive. For any other version the
  *  SHA is left undefined — the downloader's existing guard rail then forces
  *  the user to explicitly opt in via `CODE_STICK_ALLOW_UNVERIFIED=1`.
@@ -74,7 +91,8 @@ const PINNED_SHA: Record<Target, string> = {
  *  The caller is responsible for validating the version string before calling
  *  this (see `validateOpencodeVersion`). */
 export function opencodeArtifactsFor(version: string): Record<Target, OpencodeArtifact> {
-  const pinned = version === OPENCODE_VERSION;
+  const pinned = version === OPENCODE_VERSION ? PINNED_SHA
+    : version === LEGACY_OPENCODE_VERSION ? LEGACY_SHA : undefined;
   const base = BASE(version);
   const targets: Target[] = ["windows-x64", "windows-arm64", "darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
   const out = {} as Record<Target, OpencodeArtifact>;
@@ -83,7 +101,7 @@ export function opencodeArtifactsFor(version: string): Record<Target, OpencodeAr
       url: `${base}/${FILENAMES[t]}`,
       filename: FILENAMES[t],
       type: TYPES[t],
-      sha256: pinned ? PINNED_SHA[t] : undefined,
+      sha256: pinned?.[t],
     };
   }
   return out;

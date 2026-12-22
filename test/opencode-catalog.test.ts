@@ -1,8 +1,11 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a | MUGM-d3c1-ocv3
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 import { describe, it, expect } from "vitest";
 import {
   OPENCODE,
   OPENCODE_VERSION,
+  LEGACY_OPENCODE_VERSION,
+  isPinnedOpencodeVersion,
   opencodeArtifactsFor,
   isPlausibleOpencodeVersion,
   validateOpencodeVersion,
@@ -27,7 +30,21 @@ describe("opencodeArtifactsFor — pinned version", () => {
   it("builds URLs against the pinned version's release page", () => {
     const fresh = opencodeArtifactsFor(OPENCODE_VERSION);
     for (const t of ALL_TARGETS) {
-      expect(fresh[t].url).toContain(`/sst/opencode/releases/download/${OPENCODE_VERSION}/`);
+      expect(fresh[t].url).toContain(`/anomalyco/opencode/releases/download/${OPENCODE_VERSION}/`);
+    }
+  });
+});
+
+describe("opencodeArtifactsFor — retained version", () => {
+  it("retains verified previous pins for add-targets and explicit rollback", () => {
+    expect(isPinnedOpencodeVersion(OPENCODE_VERSION)).toBe(true);
+    expect(isPinnedOpencodeVersion(LEGACY_OPENCODE_VERSION)).toBe(true);
+    expect(isPinnedOpencodeVersion("v0.9.99")).toBe(false);
+    const old = opencodeArtifactsFor(LEGACY_OPENCODE_VERSION);
+    for (const t of ALL_TARGETS) {
+      expect(old[t].sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(old[t].sha256).not.toBe(OPENCODE[t].sha256);
+      expect(old[t].url).toContain(`/releases/download/${LEGACY_OPENCODE_VERSION}/`);
     }
   });
 });
@@ -45,7 +62,7 @@ describe("opencodeArtifactsFor — non-pinned version", () => {
   it("rewrites every URL against the supplied version", () => {
     const arts = opencodeArtifactsFor(otherVer);
     for (const t of ALL_TARGETS) {
-      expect(arts[t].url).toContain(`/sst/opencode/releases/download/${otherVer}/`);
+      expect(arts[t].url).toContain(`/anomalyco/opencode/releases/download/${otherVer}/`);
       expect(arts[t].url).not.toContain(OPENCODE_VERSION);
     }
   });

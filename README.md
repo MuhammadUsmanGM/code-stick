@@ -93,8 +93,8 @@ trimming: [`docs/COMMANDS.md`](docs/COMMANDS.md).
 ## Requirements
 
 - **USB free space:** 8+ GB only with `--targets host` (see
-  [`docs/STORAGE.md`](docs/STORAGE.md)); 16+ GB for full portability with
-  small models; 32+ GB (recommended default + Qwen 7B); 64+ GB (medium), 128+
+  [`docs/STORAGE.md`](docs/STORAGE.md)); 16+ GB recommended for larger single-target bundles; 32+ GB for full
+  portability (recommended default + Qwen 7B); 64+ GB (medium), 128+
   GB (large).
 - **USB format:** exFAT or NTFS. FAT32's 4 GB file limit blocks models
   above ~4 GB; the installer detects FAT32 and bails clearly.
@@ -118,7 +118,7 @@ File an issue or open a PR if you hit anything:
 
 ## Documentation
 
-- [`docs/STORAGE.md`](docs/STORAGE.md) — USB sizing, default 6-target download (~5–7 GB binaries), 8 GB + `--targets host`
+- [`docs/STORAGE.md`](docs/STORAGE.md) — USB sizing, default six-target install (~17 GB binary planning budget), 8 GB + `--targets host`
 - [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) — hallucinations, Gatekeeper, MAX_PATH, port conflicts, bug reports
 - [`docs/MODELS.md`](docs/MODELS.md) — full model catalog, BYO Ollama tags, quantization, context windows
 - [`docs/COMMANDS.md`](docs/COMMANDS.md) — every subcommand and flag, Fast vs Direct, `--targets`

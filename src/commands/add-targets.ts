@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -11,6 +12,8 @@ import {
   parseTargetsFlag,
   type Target,
 } from "../catalog/targets.js";
+import { ollamaArtifactFor, type OllamaArtifact } from "../catalog/ollama.js";
+import { isPinnedOpencodeVersion, validateOpencodeVersion } from "../catalog/opencode.js";
 import { renderLaunchers } from "../core/launcher-gen.js";
 import { loadManifest, saveManifest, defaultModel } from "../state/manifest.js";
 import { writeOpencodeConfig } from "../core/opencode-config.js";
@@ -21,6 +24,7 @@ import { stageAndSwapBinaries } from "../core/engine-staging.js";
 import { postInstallCleanup } from "../core/cleanup.js";
 import { promptWithEsc } from "../utils/prompt.js";
 import { reportSymlinkCapability } from "../core/preflight.js";
+import { allowUnverifiedDownloads } from "../utils/env.js";
 import { openInstallLog, closeInstallLog } from "../utils/install-log.js";
 
 interface AddTargetsOptions {
@@ -111,6 +115,12 @@ export async function addTargetsCommand(
       if (!ans || !ans.proceed) { log.info("Cancelled."); return; }
     }
 
+    const ollamaArtifacts: Partial<Record<Target, OllamaArtifact>> = {};
+    for (const t of missing) ollamaArtifacts[t] = ollamaArtifactFor(t, manifest.ollamaVersions);
+    const opencodeVersion = validateOpencodeVersion(manifest.opencodeVersion);
+    if (!isPinnedOpencodeVersion(opencodeVersion) && !allowUnverifiedDownloads()) {
+      throw new Error(`No SHA-pinned OpenCode archive for ${opencodeVersion}. Run code-stick upgrade-engine before adding targets, or explicitly opt in to unverified downloads for your custom version.`);
+    }
     warnBinaryStagingSpace(drivePath, missing, os.tmpdir());
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "code-stick-add-targets-"));
     registerCleanup(() => {
@@ -133,7 +143,8 @@ export async function addTargetsCommand(
     // Stage ONLY the missing targets. engine-staging detects this as a partial
     // run and merges the new target subdirs into the live engine/opencode trees
     // without disturbing the targets the user already has.
-    await stageAndSwapBinaries(drivePath, tempDir, missing, undefined, {
+    await stageAndSwapBinaries(drivePath, tempDir, missing, opencodeVersion, {
+      ollamaArtifacts,
       extractOnHost: true,
       hostStageRoot,
       copyConcurrency: 4,

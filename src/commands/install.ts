@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,10 +33,11 @@ import { writeOpencodeConfig } from "../core/opencode-config.js";
 import { copyDirWithProgress } from "../core/copy.js";
 import { prestageOpencodeProviders } from "../core/opencode-prestage.js";
 import { acquireInstallationLock } from "../core/installation-lock.js";
-import { estimateBinaryFootprintGB } from "../core/binary-space.js";
+import { ARCHIVE_HEADROOM_GB, estimateBinaryFootprintGB } from "../core/binary-space.js";
 import { commitBinaryTransaction } from "../core/binary-transaction.js";
 import { stageAndSwapBinaries } from "../core/engine-staging.js";
-import { OPENCODE_VERSION, validateOpencodeVersion } from "../catalog/opencode.js";
+import { OLLAMA_VERSIONS } from "../catalog/ollama.js";
+import { OPENCODE_VERSION, isPinnedOpencodeVersion, validateOpencodeVersion } from "../catalog/opencode.js";
 import { openInstallLog, closeInstallLog } from "../utils/install-log.js";
 
 interface InstallOptions {
@@ -53,18 +55,13 @@ interface InstallOptions {
   /**
    * Raw value of --opencode-version. Undefined uses the bundled default
    * (`OPENCODE_VERSION`). Any other value must pass `validateOpencodeVersion`;
-   * archives for non-default versions are NOT SHA-pinned, so the user has to
+   * archives for versions without catalog pins are NOT SHA-pinned, so the user has to
    * additionally set `CODE_STICK_ALLOW_UNVERIFIED=1` for the download to proceed.
    */
   opencodeVersion?: string;
 }
 
 type InstallMode = "fast" | "slow";
-
-// Mixed reality: Win/macOS ship v0.21.2, Linux ships v0.13.0 (last release with
-// .tgz — v0.14+ is .tar.zst only). Manifest stores both as a structured map so
-// upgrade tooling can reason about per-target drift. opencode is uniform.
-const OLLAMA_VERSIONS = { host: "v0.21.2", linux: "v0.13.0" } as const;
 
 export async function installCommand(opts: InstallOptions): Promise<void> {
   setupShutdownHooks();
@@ -92,13 +89,13 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
     process.env.CODE_STICK_NO_REPORT = "1";
     throw err;
   }
-  const usingNonDefaultOpencode = opencodeVersion !== OPENCODE_VERSION;
+  const usingNonDefaultOpencode = !isPinnedOpencodeVersion(opencodeVersion);
   if (usingNonDefaultOpencode) {
     log.blank();
     log.warn(`⚠  Using opencode ${opencodeVersion} (not the bundled default ${OPENCODE_VERSION}).`);
     log.dim("Archives for this version are not SHA-pinned in this code-stick release.");
     log.dim("The downloader will refuse to proceed unless CODE_STICK_ALLOW_UNVERIFIED=1 is set.");
-    log.dim("Track upstream fixes at https://github.com/sst/opencode/releases.");
+    log.dim("Track upstream fixes at https://github.com/anomalyco/opencode/releases.");
     log.blank();
     if (!opts.yes) {
       const ans = await promptWithEsc<{ proceed: boolean }>([
@@ -194,7 +191,7 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
       // (matches the `space` step further down). We don't bail here — the
       // dedicated space step still gets the final word once a model is
       // selected. Per-target footprint matters: a full-portable 6-target
-      // install lands ~5–7 GB of binaries, not 1.5 GB.
+      // install needs a target-aware binary budget, not a flat 1.5 GB.
       const binaryFootprintGB = estimateBinaryFootprintGB(selectedTargets);
       const usbFreeGB = getFreeSpaceGB(drivePath);
       const usbBudgetGB = usbFreeGB !== null
@@ -272,10 +269,11 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
     }
 
     if (step === "speed") {
-      // Fast peak temp: model stage (~2×) + binaries extracted on host when fully portable.
+      // Fast peak temp: model stage (~2×) and selected binaries extracted on host.
       const requiredHostGB = estimateFastHostTempGB(
         model!.sizeGB,
-        isFullPortability(selectedTargets),
+        true,
+        selectedTargets,
       );
       const hostFreeGB = getFreeSpaceGB(os.tmpdir());
 
@@ -336,7 +334,11 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
     }
 
     if (step === "space") {
-      const requiredGB = Math.ceil(model!.sizeGB + estimateBinaryFootprintGB(selectedTargets) + 1);
+      const binaryGB = estimateBinaryFootprintGB(selectedTargets);
+      // Direct stages compressed archives on the USB; model pull starts only
+      // after archive staging finishes. Budget for the larger of those peaks.
+      const requiredGB = Math.ceil(binaryGB + Math.max(model!.sizeGB + 1,
+        installMode === "slow" ? ARCHIVE_HEADROOM_GB : 0));
       const ok = await checkDiskSpace(drivePath, requiredGB);
       if (!ok) {
         const ans = await promptWithEsc<{ force: boolean }>([

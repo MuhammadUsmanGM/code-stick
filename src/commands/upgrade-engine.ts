@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-c8a1-9e3d
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,7 +16,8 @@ import { setupShutdownHooks, registerCleanup } from "../core/process-manager.js"
 import { commitBinaryTransaction } from "../core/binary-transaction.js";
 import { warnBinaryStagingSpace } from "../core/binary-space.js";
 import { stageAndSwapBinaries } from "../core/engine-staging.js";
-import { OPENCODE_VERSION, validateOpencodeVersion } from "../catalog/opencode.js";
+import { OLLAMA_VERSIONS } from "../catalog/ollama.js";
+import { OPENCODE_VERSION, isPinnedOpencodeVersion, validateOpencodeVersion } from "../catalog/opencode.js";
 import { postInstallCleanup } from "../core/cleanup.js";
 import { promptWithEsc } from "../utils/prompt.js";
 import { reportSymlinkCapability } from "../core/preflight.js";
@@ -31,13 +33,13 @@ interface UpgradeEngineOptions {
   /**
    * Opencode version to swap in. Omitted means the bundled default
    * (`OPENCODE_VERSION`). Any other value must pass `validateOpencodeVersion`
-   * and additionally requires `CODE_STICK_ALLOW_UNVERIFIED=1` because the SHA
+   * and additionally requires `CODE_STICK_ALLOW_UNVERIFIED=1` if the SHA
    * for that version is not pinned in this code-stick release.
    */
   opencodeVersion?: string;
 }
 
-const OLLAMA_VERSIONS = { host: "v0.21.2", linux: "v0.13.0" } as const;
+
 
 /**
  * Refresh just the engine + opencode binary trees on a stick without touching
@@ -83,7 +85,7 @@ export async function upgradeEngineCommand(opts: UpgradeEngineOptions): Promise<
     throw err;
   }
   const currentOpencode = manifest.opencodeVersion;
-  const usingNonDefaultOpencode = opencodeVersion !== OPENCODE_VERSION;
+  const usingNonDefaultOpencode = !isPinnedOpencodeVersion(opencodeVersion);
   if (usingNonDefaultOpencode) {
     log.blank();
     log.warn(`⚠  Upgrading to opencode ${opencodeVersion} (not the bundled default ${OPENCODE_VERSION}).`);

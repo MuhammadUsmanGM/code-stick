@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-d3f2-4b7c
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -9,7 +10,7 @@ import { usbPaths } from "../utils/paths.js";
 import { hostTarget } from "../utils/platform.js";
 import { ALL_TARGETS } from "../catalog/targets.js";
 import { ollamaBinaryRel } from "../catalog/ollama.js";
-import { opencodeBinaryRel } from "../catalog/opencode.js";
+import { OPENCODE_VERSION, opencodeBinaryRel } from "../catalog/opencode.js";
 import { loadManifest, defaultModel } from "../state/manifest.js";
 import {
   hasOllamaTagManifest,
@@ -328,7 +329,7 @@ function checkOpencodeManifestVersion(
       label: "opencode version",
       detail: `${v} — known DecimalError on Qwen models`,
       remedy:
-        "Run: code-stick upgrade-engine  to swap in v1.15.4 (fixes upstream parser bug).",
+        `Run: code-stick upgrade-engine  to swap in ${OPENCODE_VERSION} (fixes upstream parser bug).`,
     };
   }
   if (!v) {

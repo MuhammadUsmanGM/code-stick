@@ -14,13 +14,26 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `.tzst`) through the existing native Node.js/node-tar extraction
   pipeline, including format validation, traversal checks, symlink fallback,
   integrity-verification plumbing, and scoped cleanup. Existing archive
-  formats and all pinned engine releases are unchanged.
+  formats remain supported.
+
+### Changed
+
+- Pin Ollama v0.40.25 for all six targets, using the official release asset
+  digests and the new Zstandard Linux archives. Keep the preceding release
+  pins for expanding existing sticks. Update USB and temporary storage budgets.
+- Update OpenCode to v1.19.6, retaining the v1.15.4 hashes for existing sticks
+  and explicit overrides. Keep the v1 configuration and provider integration.
+- Resolve hash tooling directly from the catalogs, deduplicating the macOS
+  archive and checking both engines instead of guessing asset names.
 
 ### Security
 
 - Require patched Node.js LTS runtimes (22.24.0, 24.24.0, or 26.15.1 minimum within each major) following the October and December 2026 security releases. Reject older and unsupported runtimes before running CLI commands. CI tests all three LTS lines; publishing and the Docker smoke image use Node 24.24.0.
 
 ### Fixed
+
+- Preserve safe file aliases during host-to-USB staging instead of omitting
+  shared-library symlinks; keep installed engine versions when adding targets.
 
 - Build and type-check without optional native USB detection bindings. If the optional addon cannot load or fails while listing drives, keep the existing native/manual detection fallback available.
 
