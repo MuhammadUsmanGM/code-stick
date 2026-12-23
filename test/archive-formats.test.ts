@@ -7,7 +7,7 @@ import { gzipSync, zstdCompressSync } from "node:zlib";
 import { createHash, randomBytes } from "node:crypto";
 import * as tar from "tar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { extractTarFile, extractZipFile } from "../src/core/extract.js";
+import { extractTarFile, extractZipFile, hostCanSymlink } from "../src/core/extract.js";
 import { postInstallCleanup } from "../src/core/cleanup.js";
 import { runArchiveStagingPipeline, buildArchiveWorkUnits, bindArchiveDestDirs } from "../src/core/archive-staging.js";
 import { OPENCODE_VERSION, opencodeArtifactsFor } from "../src/catalog/opencode.js";
@@ -121,14 +121,20 @@ describe("archive extraction compatibility", () => {
       entry("lib/libfoo.so.1.2", payload),
       entry("lib/extra.so", Buffer.alloc(0), "SymbolicLink", "libfoo.so"),
       entry("lib/hard.so", Buffer.alloc(0), "Link", "lib/libfoo.so"),
+      entry("lib/after-links.bin", payload),
     );
-    if (fallback) vi.spyOn(fs, "symlinkSync").mockImplementation(() => { throw Object.assign(new Error("no symlinks"), { code: "EPERM" }); });
     const dest = path.join(root, "out");
+    const nativeLinks = !fallback && hostCanSymlink(dest);
+    if (fallback) vi.spyOn(fs, "symlinkSync").mockImplementation(() => { throw Object.assign(new Error("no symlinks"), { code: "EPERM" }); });
     await extractTarFile(make("chain.tar.zst", zstdCompressSync(linked)), dest);
-    for (const name of ["libfoo.so", "libfoo.so.1", "libfoo.so.1.2", "extra.so", "hard.so"]) {
+    for (const name of ["libfoo.so", "libfoo.so.1", "libfoo.so.1.2", "extra.so", "hard.so", "after-links.bin"]) {
       const file = path.join(dest, "lib", name);
       expect(fs.readFileSync(file)).toEqual(payload);
-      if (fallback) expect(fs.lstatSync(file).isFile()).toBe(true);
+      const alias = ["libfoo.so", "libfoo.so.1", "extra.so"].includes(name);
+      const stat = fs.lstatSync(file);
+      // Native extraction must not duplicate potentially multi-GB library aliases.
+      expect(stat.isSymbolicLink(), name).toBe(nativeLinks && alias);
+      expect(stat.isFile(), name).toBe(!nativeLinks || !alias);
     }
   });
 
