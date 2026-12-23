@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { prepareSmokeTarget, readSmokeManifest, assertOfflineInterfaces, assertOpenCodeOutput, runSmokeCommand } from "../scripts/smoke.mjs";
+import { prepareSmokeTarget, readSmokeManifest, assertOfflineInterfaces, assertOpenCodeOutput, runSmokeCommand } from "../scripts/smoke-runner.mjs";
 
 let root: string;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "cs-smoke-test-")); });

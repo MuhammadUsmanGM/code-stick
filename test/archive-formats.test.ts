@@ -112,6 +112,44 @@ describe("archive extraction compatibility", () => {
     expect(fs.readFileSync(sentinel, "utf8")).toBe("untouched");
   });
 
+  it.each([false, true])("resolves forward and chained library links (copy fallback: %s)", async (fallback) => {
+    // GNU tar can ship a chain of versioned library aliases. Recent node-tar
+    // rejects a link to an earlier symlink unless links are deferred.
+    const linked = archive(
+      entry("lib/libfoo.so", Buffer.alloc(0), "SymbolicLink", "libfoo.so.1"),
+      entry("lib/libfoo.so.1", Buffer.alloc(0), "SymbolicLink", "libfoo.so.1.2"),
+      entry("lib/libfoo.so.1.2", payload),
+      entry("lib/extra.so", Buffer.alloc(0), "SymbolicLink", "libfoo.so"),
+      entry("lib/hard.so", Buffer.alloc(0), "Link", "lib/libfoo.so"),
+    );
+    if (fallback) vi.spyOn(fs, "symlinkSync").mockImplementation(() => { throw Object.assign(new Error("no symlinks"), { code: "EPERM" }); });
+    const dest = path.join(root, "out");
+    await extractTarFile(make("chain.tar.zst", zstdCompressSync(linked)), dest);
+    for (const name of ["libfoo.so", "libfoo.so.1", "libfoo.so.1.2", "extra.so", "hard.so"]) {
+      const file = path.join(dest, "lib", name);
+      expect(fs.readFileSync(file)).toEqual(payload);
+      if (fallback) expect(fs.lstatSync(file).isFile()).toBe(true);
+    }
+  });
+
+  it("does not create a symlink over extracted content or write outside the staging tree", async () => {
+    const outside = path.join(root, "outside");
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, "keep.txt"), "untouched");
+    const linked = archive(
+      entry("escape", Buffer.alloc(0), "SymbolicLink", "../outside"),
+      entry("escape/keep.txt", Buffer.from("inside only")),
+      entry("lib/real.so", payload),
+      entry("alias", Buffer.alloc(0), "SymbolicLink", "lib/real.so"),
+      entry("alias", Buffer.from("conflicting regular entry")),
+    );
+    const dest = path.join(root, "out");
+    await expect(extractTarFile(make("conflict.tar.zst", zstdCompressSync(linked)), dest)).rejects.toThrow(/Conflicting archive link/);
+    expect(fs.readFileSync(path.join(outside, "keep.txt"), "utf8")).toBe("untouched");
+    expect(fs.readFileSync(path.join(dest, "escape", "keep.txt"), "utf8")).toBe("inside only");
+    expect(fs.lstatSync(path.join(dest, "alias")).isFile()).toBe(true);
+  });
+
   it("stages a catalog Zstandard asset and removes the archive only after extraction", async () => {
     const { download } = await import("../src/core/downloader.js");
     const bytes = zstdCompressSync(archive(entry("opencode", Buffer.alloc(32 * 1024, 3))));

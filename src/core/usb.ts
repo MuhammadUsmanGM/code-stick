@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 import inquirer from "inquirer";
 import path from "node:path";
 import fs from "node:fs";
@@ -303,11 +304,14 @@ export async function pickDrive(targetOverride?: string): Promise<string> {
   return drive;
 }
 
-export function freeGBFromStats(stats: fs.StatsFsBase<number>): number | null {
-  if (!stats.bsize || stats.bsize <= 0) return null;
-  const bfree = BigInt(stats.bfree);
+export function freeGBFromStats(stats: Pick<fs.StatsFsBase<number | bigint>, "bsize" | "bavail">): number | null {
+  // bavail excludes filesystem blocks reserved for privileged users.
+  const validCount = (value: number | bigint): boolean =>
+    typeof value === "bigint" ? value >= 0n : Number.isSafeInteger(value) && value >= 0;
+  if (!validCount(stats.bsize) || !validCount(stats.bavail) || stats.bsize <= 0) return null;
+  const bavail = BigInt(stats.bavail);
   const bsize = BigInt(stats.bsize);
-  const freeBytes = bfree * bsize;
+  const freeBytes = bavail * bsize;
   const gbWhole = Number(freeBytes / 1_000_000_000n);
   const gbFrac = Number(freeBytes % 1_000_000_000n) / 1e9;
   const freeGB = gbWhole + gbFrac;
@@ -347,12 +351,12 @@ export function assertDriveReady(drivePath: string): void {
 /** Free space in GB at any path, or null if not determinable. */
 export function getFreeSpaceGB(anyPath: string): number | null {
   try {
-    const stats = fs.statfsSync(anyPath);
+    const stats = fs.statfsSync(anyPath, { bigint: true });
     return freeGBFromStats(stats);
   } catch { return null; }
 }
 
-/** True when both paths sit on the same physical device. */
+/** True when both paths sit on the same filesystem device. */
 export function sameDevice(pathA: string, pathB: string): boolean | null {
   try {
     const a = fs.statSync(pathA);
@@ -363,8 +367,7 @@ export function sameDevice(pathA: string, pathB: string): boolean | null {
 
 export async function checkDiskSpace(drivePath: string, requiredGB: number): Promise<boolean> {
   try {
-    const stats = fs.statfsSync(drivePath);
-    const freeGB = freeGBFromStats(stats);
+    const freeGB = getFreeSpaceGB(drivePath);
     if (freeGB === null) { log.warn("Could not determine free space — proceeding"); return true; }
     if (freeGB < requiredGB) {
       log.warn(`Only ${freeGB.toFixed(1)} GB free. Need at least ${requiredGB} GB.`);

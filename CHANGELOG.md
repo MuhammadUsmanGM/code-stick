@@ -1,4 +1,4 @@
-<!-- Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-c4l3-log0 -->
+<!-- Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-c4l3-log0 | 0x4D756861 -->
 
 # Changelog
 
@@ -6,7 +6,7 @@ All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.4.0
 
 ### Added
 
@@ -36,6 +36,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Require patched Node.js LTS runtimes (22.24.0, 24.24.0, or 26.15.1 minimum within each major) following the October and December 2026 security releases. Reject older and unsupported runtimes before running CLI commands. CI tests all three LTS lines; publishing and the Docker smoke image use Node 24.24.0.
 
 ### Fixed
+
+- Report available space on the actual temporary filesystem in Fast mode,
+  respect reserved filesystem blocks, and clarify how to choose another temp
+  directory or use Direct mode.
+
+- Resolve chained archive library links after regular files are extracted,
+  preserving traversal protections. Fix Windows long-path link resolution and
+  isolate smoke runner imports from the executable entry point.
 
 - Correct the Linux smoke executable path and refuse non-empty smoke targets
   instead of recursively deleting user-provided directories.

@@ -29,8 +29,8 @@ function walkTree(src: string, dest: string): WalkResult {
         // bytes of in-tree file aliases (e.g. Ollama shared libraries) rather
         // than silently dropping them during host staging.
         if (entry.isSymbolicLink()) {
-          const resolved = fs.realpathSync(toLongPath(sp));
-          const root = fs.realpathSync(toLongPath(src));
+          const resolved = fs.realpathSync.native(toLongPath(sp));
+          const root = fs.realpathSync.native(toLongPath(src));
           const relative = path.relative(root, resolved);
           if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative) || !fs.statSync(resolved).isFile()) {
             throw new Error(`Cannot copy unsafe or non-file symbolic link: ${sp}`);

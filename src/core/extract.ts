@@ -1,4 +1,5 @@
 // Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+// Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
 import extractZip from "extract-zip";
 import * as tar from "tar";
 import fs from "node:fs";
@@ -115,7 +116,7 @@ function resolveLinkTarget(
   linkpath: string,
   kind: "symlink" | "hardlink",
 ): string | null {
-  if (!linkpath) return null;
+  if (!linkpath || path.posix.isAbsolute(linkpath) || path.win32.isAbsolute(linkpath) || /^[a-z]:/i.test(linkpath)) return null;
   const base = kind === "symlink"
     ? path.dirname(path.join(destDir, entryRelPath))
     : destDir;
@@ -146,10 +147,10 @@ export async function extractTarFile(tarPath: string, destDir: string, compressi
   fs.mkdirSync(destDir, { recursive: true });
   const resolvedDest = path.resolve(destDir);
 
-  // Decide once whether to defer symlink/hardlink creation. The probe runs in
-  // the *real* destDir so we catch the filesystem the binaries will actually
-  // live on (USB stick formatted FAT32/exFAT will refuse symlinks even on
-  // Linux/macOS hosts).
+  // Always defer link creation until regular files are extracted. Patched
+  // node-tar refuses to create a link whose target traverses a symlink, which
+  // is correct during unpack but rejects legitimate shared-library chains.
+  // The probe selects native links versus byte copies in the post-pass.
   const canSymlink = hostCanSymlink(resolvedDest);
   const deferredLinks: DeferredLink[] = [];
 
@@ -158,59 +159,56 @@ export async function extractTarFile(tarPath: string, destDir: string, compressi
   // "..", but we belt-and-brace it:
   //   - filter:  drop any entry whose path resolves outside destDir or contains
   //              ".." segments, and divert SymbolicLink/Link entries into
-  //              deferredLinks when the host can't create them.
+  //              deferredLinks for a confined post-extraction pass.
   //   - strict:  treat unrecognized headers as errors instead of silently
   //              skipping them
   //   - onwarn:  surface tar's own complaints so we don't paper over a broken
   //              archive
   let aborted: string | null = null;
-  await tar.x({
-    file: tarPath,
-    ...(zstd ? { zstd: true } : {}),
-    cwd: toLongPath(resolvedDest),
-    strip: 0,
-    strict: true,
-    // chmod / chown are no-ops on Win32 and irrelevant for our use case;
-    // disabling them avoids tar walking each file's metadata after write.
-    noChmod: process.platform === "win32",
-    preserveOwner: false,
-    filter: (entryPath, stat) => {
-      if (entryPath.split(/[\\/]/).some((seg) => seg === "..")) {
-        aborted ??= `archive contains path with '..' segment: ${entryPath}`;
-        return false;
-      }
-      const target = path.resolve(resolvedDest, entryPath);
-      if (target !== resolvedDest && !target.startsWith(resolvedDest + path.sep)) {
-        aborted ??= `archive entry escapes destination: ${entryPath}`;
-        return false;
-      }
-      // Divert link entries when the host can't materialize them as real
-      // links. node-tar drops onentry for any entry the filter rejects, so
-      // we capture linkpath HERE (stat exposes it for link types) and queue
-      // a copy-from-target post-pass. Returning false then prevents tar
-      // from calling symlinkSync at all — the failure mode we're avoiding.
-      if (!canSymlink) {
+  try {
+    await tar.x({
+      file: tarPath,
+      ...(zstd ? { zstd: true } : {}),
+      cwd: toLongPath(resolvedDest),
+      strip: 0,
+      strict: true,
+      // chmod / chown are no-ops on Win32 and irrelevant for our use case;
+      // disabling them avoids tar walking each file's metadata after write.
+      noChmod: process.platform === "win32",
+      preserveOwner: false,
+      filter: (entryPath, stat) => {
+        if (entryPath.split(/[\\/]/).some((seg) => seg === "..")) {
+          aborted ??= `archive contains path with '..' segment: ${entryPath}`;
+          return false;
+        }
+        const target = path.resolve(resolvedDest, entryPath);
+        if (target !== resolvedDest && !target.startsWith(resolvedDest + path.sep)) {
+          aborted ??= `archive entry escapes destination: ${entryPath}`;
+          return false;
+        }
+        // Capture all links without creating them during unpack. This keeps
+        // node-tar's strict no-write-through-symlink checks fully enabled.
         const typ = (stat as { type?: string }).type;
         if (typ === "SymbolicLink" || typ === "Link") {
           const kind: "symlink" | "hardlink" = typ === "SymbolicLink" ? "symlink" : "hardlink";
           const linkpath = (stat as { linkpath?: string }).linkpath ?? "";
-          const destPath = path.join(resolvedDest, entryPath);
           const targetResolved = resolveLinkTarget(resolvedDest, entryPath, linkpath, kind);
-          deferredLinks.push({
-            destPath,
-            resolvedTarget: targetResolved ?? "",
-            linkpath,
-            kind,
-          });
+          deferredLinks.push({ destPath: target, resolvedTarget: targetResolved ?? "", linkpath, kind });
           return false;
         }
-      }
-      return true;
-    },
-    onwarn: (code, message) => {
-      log.warn(`tar warning [${code}]: ${message}`);
-    },
-  });
+        return true;
+      },
+      onwarn: (code, message) => {
+        log.warn(`tar warning [${code}]: ${message}`);
+      },
+    });
+  } catch (err) {
+    const detail = err as NodeJS.ErrnoException & { symlink?: string };
+    if (detail.code === "TAR_SYMLINK_ERROR") {
+      throw new Error(`${detail.message}: ${detail.path ?? "unknown path"} (link: ${detail.symlink ?? "unknown"})`, { cause: err });
+    }
+    throw err;
+  }
   if (aborted) {
     throw new Error(
       `Refused to extract ${path.basename(tarPath)}: ${aborted}. ` +
@@ -219,69 +217,97 @@ export async function extractTarFile(tarPath: string, destDir: string, compressi
   }
 
   if (deferredLinks.length > 0) {
-    materializeDeferredLinks(resolvedDest, deferredLinks);
+    materializeDeferredLinks(resolvedDest, deferredLinks, canSymlink);
   }
 
   log.dim(`Extracted ${path.basename(tarPath)}`);
 }
 
+/** Resolve canonical paths, including long Windows paths, without following
+ * a target outside the extracted tree. */
+function isWithinTree(root: string, candidate: string): boolean {
+  const relative = path.relative(root, candidate);
+  return relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
+}
+
+/** Do not create a deferred link through another link's destination parent. */
+function assertSafeLinkParent(root: string, dest: string): void {
+  const relative = path.relative(root, path.dirname(dest));
+  if (!isWithinTree(root, path.dirname(dest))) throw new Error(`Link destination escapes extracted tree: ${dest}`);
+  let parent = root;
+  for (const part of relative.split(path.sep).filter(Boolean)) {
+    parent = path.join(parent, part);
+    try {
+      const stat = fs.lstatSync(toLongPath(parent));
+      if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error(`Unsafe link destination parent: ${parent}`);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      fs.mkdirSync(toLongPath(parent));
+    }
+  }
+}
+
 /**
- * Resolve each deferred symlink/hardlink to its target's bytes and lay it
- * down as a regular file.
- *
- * Why this is correct for code-stick: the binaries we ship are read on
- * machines that DO support symlinks (macOS, Linux). They never need to be
- * "linked" — every symlink in upstream Ollama/opencode tarballs is purely
- * a space-saving alias (e.g. `libfoo.dylib -> libfoo.1.dylib`). Copying
- * costs disk but launches are unaffected.
- *
- * Multi-pass: links can point at other links. We resolve up to MAX_PASSES
- * times before giving up — a runaway loop in a malicious archive shouldn't
- * wedge the installer.
+ * Resolve each deferred symlink/hardlink only after regular file extraction.
+ * On filesystems that support links, retain native links (saves space).
+ * FAT-family filesystems require regular file aliases instead.
+ * Multi-pass: links can point at other links, including forward references.
+ * Bounded passes prevent a cyclic/malicious archive wedging the installer.
  */
-function materializeDeferredLinks(destDir: string, links: DeferredLink[]): void {
+function materializeDeferredLinks(destDir: string, links: DeferredLink[], canSymlink: boolean): void {
   const MAX_PASSES = 8;
+  const realRoot = fs.realpathSync.native(toLongPath(destDir));
   let remaining = links;
   for (let pass = 0; pass < MAX_PASSES && remaining.length; pass++) {
     const next: DeferredLink[] = [];
     for (const link of remaining) {
       if (!link.resolvedTarget) {
-        log.warn(
-          `Skipping link ${path.relative(destDir, link.destPath)} -> ${link.linkpath} ` +
-          `(target outside extracted tree or empty)`,
-        );
+        log.warn(`Skipping link ${path.relative(destDir, link.destPath)} -> ${link.linkpath} (target outside extracted tree or empty)`);
         continue;
       }
-      if (!fs.existsSync(link.resolvedTarget)) {
-        // Target not laid down yet — could be a later entry in the same
-        // tar that we already extracted, or another deferred link still
-        // pending. Re-queue once and hope a later pass resolves it.
-        next.push(link);
+      let realTarget: string;
+      try { realTarget = fs.realpathSync.native(toLongPath(link.resolvedTarget)); }
+      catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") { next.push(link); continue; }
+        throw err;
+      }
+      if (!isWithinTree(realRoot, realTarget)) {
+        log.warn(`Skipping link ${path.relative(destDir, link.destPath)} -> ${link.linkpath} (resolved target outside extracted tree)`);
         continue;
       }
+      assertSafeLinkParent(destDir, link.destPath);
+      // Never overwrite an extracted file or follow a pre-existing link.
+      // Ambiguous archive entries fail before the binary transaction commits.
       try {
-        // Ensure parent dir exists. The original tar entry's parent should
-        // already be there from a directory entry, but Ollama bundles
-        // sometimes ship a symlink at top level before any sibling dir.
-        fs.mkdirSync(path.dirname(link.destPath), { recursive: true });
-        // Always copy bytes — even for hardlinks. fs.linkSync would work on
-        // Windows for hardlinks but fails across drives; copy is uniformly
-        // safe and the size cost is negligible at our scale.
-        fs.copyFileSync(toLongPath(link.resolvedTarget), toLongPath(link.destPath));
-      } catch (err) {
-        log.warn(
-          `Could not materialize ${link.kind} ${path.relative(destDir, link.destPath)}` +
-          ` -> ${link.linkpath}: ${(err as Error).message}`,
-        );
+        fs.lstatSync(toLongPath(link.destPath));
+        throw new Error(`Conflicting archive link destination: ${link.destPath}`);
+      } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err; }
+      const targetStat = fs.statSync(realTarget);
+      if (canSymlink && link.kind === "symlink") {
+        // Link to the verified canonical target, not the original text: a
+        // symlink/.. sequence could otherwise resolve differently at runtime.
+        const realParent = fs.realpathSync.native(toLongPath(path.dirname(link.destPath)));
+        if (targetStat.isDirectory() && isWithinTree(realTarget, realParent)) {
+          throw new Error(`Cyclic directory link: ${link.destPath}`);
+        }
+        fs.symlinkSync(path.relative(realParent, realTarget), toLongPath(link.destPath), targetStat.isDirectory() ? "dir" : "file");
+      } else if (targetStat.isFile()) {
+        if (canSymlink && link.kind === "hardlink") {
+          try { fs.linkSync(realTarget, toLongPath(link.destPath)); continue; }
+          catch (err) {
+            if (!["ENOTSUP", "EOPNOTSUPP", "EPERM", "EXDEV", "ENOSYS"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
+          }
+        }
+        fs.copyFileSync(realTarget, toLongPath(link.destPath));
+      } else {
+        log.warn(`Skipping unsupported non-file link ${path.relative(destDir, link.destPath)} -> ${link.linkpath}`);
       }
     }
+    if (next.length === remaining.length) { remaining = next; break; }
     remaining = next;
   }
   for (const stuck of remaining) {
-    log.warn(
-      `Could not resolve ${stuck.kind} ${path.relative(destDir, stuck.destPath)} -> ` +
-      `${stuck.linkpath} (target never appeared in the archive — skipping)`,
-    );
+    log.warn(`Could not resolve ${stuck.kind} ${path.relative(destDir, stuck.destPath)} -> ${stuck.linkpath} (target never appeared in the archive — skipping)`);
   }
 }
 

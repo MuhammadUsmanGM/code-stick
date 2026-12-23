@@ -275,18 +275,20 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
         true,
         selectedTargets,
       );
-      const hostFreeGB = getFreeSpaceGB(os.tmpdir());
+      const hostTempPath = os.tmpdir();
+      const hostFreeGB = getFreeSpaceGB(hostTempPath);
 
-      // Same physical device → Fast doubles disk usage with no copy-perf gain.
-      const usbIsHostDrive = sameDevice(drivePath, os.tmpdir()) === true;
+      // Same filesystem device → Fast doubles disk usage with no copy-perf gain.
+      const usbIsHostDrive = sameDevice(drivePath, hostTempPath) === true;
       if (usbIsHostDrive) {
-        log.dim("Target and host share the same drive — using Direct-to-USB (Fast would double disk usage with no benefit).");
+        log.dim("Target and host temp directory share the same filesystem — using Direct-to-USB (Fast would double disk usage with no benefit).");
         installMode = "slow";
         step = "space";
         continue;
       }
 
-      const hostMsg = hostFreeGB !== null ? ` (you have ${hostFreeGB.toFixed(1)} GB free)` : "";
+      const hostMsg = hostFreeGB !== null ? `${hostFreeGB.toFixed(1)} GB available` : "available space unknown";
+      log.dim(`Host temp filesystem: ${hostTempPath} (${hostMsg}).`);
       const ans = await promptWithEsc<{ mode: InstallMode }>([
         {
           type: "list", name: "mode",
@@ -294,12 +296,12 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
           choices: [
             {
               name: `Fast — stage on your computer, then copy to USB ` +
-                `(needs ~${requiredHostGB} GB temp space${hostMsg}, auto-cleaned)`,
+                `(needs ~${requiredHostGB} GB temp space, auto-cleaned)`,
               value: "fast",
             },
             {
               name: "Direct — install straight to USB " +
-                "(no host storage, slower on cheap USB sticks)",
+                "(less host temp space, slower on cheap USB sticks)",
               value: "slow",
             },
           ],
@@ -312,9 +314,10 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
         log.blank();
         log.warn(
           `Fast mode needs ~${requiredHostGB} GB of temp space, ` +
-          `but only ${hostFreeGB.toFixed(1)} GB is free on your computer.`,
+          `but only ${hostFreeGB.toFixed(1)} GB is available at ${hostTempPath}.`,
         );
-        log.dim("Free up space and try again, or pick Direct-to-USB.");
+        log.dim("The temp filesystem may be separate from your main disk.");
+        log.dim(`Pick Direct-to-USB, free up temp space, or restart with ${process.platform === "win32" ? "TEMP/TMP" : "TMPDIR"} set to an existing writable directory with enough space.`);
         log.blank();
         continue; // re-prompt speed
       }
@@ -534,7 +537,7 @@ async function pullModelFast(drivePath: string, model: CodingModel, finalData: s
     throw new Error(
       `Not enough temp space for fast model staging: need ~${requiredStageGB} GB, ` +
       `only ${freeNow.toFixed(1)} GB free at ${os.tmpdir()}. ` +
-      `Free up space and re-run, or use Direct-to-USB.`,
+      `Free up temp space and re-run, use Direct-to-USB, or set ${process.platform === "win32" ? "TEMP/TMP" : "TMPDIR"} before restarting.`,
     );
   }
 

@@ -116,7 +116,9 @@ selection. Actual usage depends on archive and filesystem layout.
 
 **Fast install mode** needs extra **temporary** space on the **install
 machine** (the larger of ~2× model size plus scratch or the selected
-binary budget plus archive headroom in `%TEMP%` / `/tmp`). It does not change how much
+binary budget plus archive headroom in the system temp directory). The free
+space reported is for that directory's filesystem, which may be separate from
+the main disk (for example, a RAM-backed `/tmp` on Linux). It does not change how much
 ends up on the USB. **Direct** uses host temp for Ollama pull scratch and
 deletes each engine archive from the stick right after extract; allow extra
 USB room for up to two archives during staging. See

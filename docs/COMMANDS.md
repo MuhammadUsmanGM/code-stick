@@ -56,7 +56,14 @@ in flight while the previous archive extracts, and **deleted from the stick
 immediately after extract** so `.code-stick-tmp` does not hold all downloaded archives
 until the end.
 
-If the host and USB resolve to the same physical device, Fast is
+Fast checks the filesystem containing the system temporary directory, not
+the total free space on the computer. On Linux, `/tmp` may be a separate
+RAM-backed filesystem with much less available space. The installer shows the
+actual temp path and its available space. Choose Direct if space is limited,
+or restart with `TMPDIR` (Linux/macOS) or `TEMP`/`TMP` (Windows) set to an
+existing writable directory with sufficient space.
+
+If the host temporary directory and USB resolve to the same filesystem, Fast is
 auto-skipped (no perf gain, doubles disk use).
 
 ## Trimming the stick with `--targets`
