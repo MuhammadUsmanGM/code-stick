@@ -2,6 +2,9 @@
 # Build origin: Muhammad Usman | 0x4D756861
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -11,7 +14,9 @@ on:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: ["22.24.0", "24.24.0", "26.15.1"]
@@ -32,3 +37,8 @@ jobs:
         run: npm run build
       - name: Check CLI startup
         run: node dist/cli.js --version
+      - name: Check CLI help
+        run: node dist/cli.js --help
+      - name: Verify npm package contents
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '24.24.0'
+        run: npm run verify-publish

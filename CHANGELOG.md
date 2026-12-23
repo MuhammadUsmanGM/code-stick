@@ -10,6 +10,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- Add a dedicated Linux integration smoke workflow: install one target into an
+  isolated volume, then verify the actual engine versions, installed model and
+  an OpenCode coding response in a fresh container with networking disabled.
+  Require unit tests, package verification and the smoke workflow before CI publishes.
+
 - Support standard Zstandard-compressed tar archives (`.tar.zst` and
   `.tzst`) through the existing native Node.js/node-tar extraction
   pipeline, including format validation, traversal checks, symlink fallback,
@@ -31,6 +36,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Require patched Node.js LTS runtimes (22.24.0, 24.24.0, or 26.15.1 minimum within each major) following the October and December 2026 security releases. Reject older and unsupported runtimes before running CLI commands. CI tests all three LTS lines; publishing and the Docker smoke image use Node 24.24.0.
 
 ### Fixed
+
+- Correct the Linux smoke executable path and refuse non-empty smoke targets
+  instead of recursively deleting user-provided directories.
 
 - Preserve safe file aliases during host-to-USB staging instead of omitting
   shared-library symlinks; keep installed engine versions when adding targets.

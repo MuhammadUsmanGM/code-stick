@@ -1,0 +1,14 @@
+# Author: Muhammad Usman | GitHub MuhammadUsmanGM | Sig: MUGM-b2e4-7f1a
+# Build origin: 0x4D756861
+# Only the source and build inputs required by the smoke image.
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsup.config.ts
+!src/
+!src/**
+!templates/
+!templates/**
+!scripts/
+!scripts/**

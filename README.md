@@ -108,10 +108,12 @@ v0.2.1 — opencode v1.x, per-model `num_ctx` bake. Full install flow on
 Windows (x64 + ARM64), macOS, Linux (x64 + ARM64) — tested manually per
 target. Surface Pro / Snapdragon X laptops boot natively (ARM64) with
 x64-via-Prism fallback if only the x64 target is staged. Docker-based
-Linux smoke test in CI. No telemetry, no background HTTP. Bug reports
+Linux integration smoke workflow (online install followed by a network-isolated
+OpenCode inference check). No telemetry, no background HTTP. Bug reports
 are local-only and redacted before write.
 
-Known gaps: macOS not yet notarized, no Windows/macOS CI runners.
+Known gaps: macOS not yet notarized; Windows/macOS have CI unit tests, but real
+engine installation and inference still require platform-specific testing.
 
 File an issue or open a PR if you hit anything:
 [github.com/MuhammadUsmanGM/code-stick/issues](https://github.com/MuhammadUsmanGM/code-stick/issues).
@@ -133,8 +135,17 @@ npm install
 npm run typecheck     # tsc --noEmit
 npm test              # vitest run (unit + launcher snapshot tests)
 npm run build         # tsup → dist/cli.js
-npm run smoke:docker  # full end-to-end install + launch in Linux Docker
+npm run smoke:docker  # Linux install + engine startup + coding inference
 ```
+
+The Integration smoke workflow runs on relevant main-branch changes, can be
+started manually, and must pass alongside unit tests before the Publish
+workflow publishes. It uses the tool-capable Qwen2.5-Coder 7B model, downloads
+only the host target, and reuses the installed test volume in a new container
+with networking disabled. Allow several gigabytes of downloads and ample disk
+space. Local `smoke` / `smoke:docker` runs install and verify in one environment;
+only the split CI run enforces network isolation. `SMOKE_USB`, when set, must
+be a new/empty directory; the runner never removes a caller-provided directory.
 
 ## License
 

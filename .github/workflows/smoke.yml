@@ -1,0 +1,53 @@
+# Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a
+# Build origin: Muhammad Usman | GitHub MuhammadUsmanGM | 0x4D756861
+name: Integration smoke
+
+on:
+  workflow_dispatch: {}
+  workflow_call: {}
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'templates/**'
+      - 'scripts/smoke*'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'tsup.config.ts'
+      - '.dockerignore'
+      - '.github/workflows/smoke.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  linux-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build smoke image
+        run: docker build -f scripts/smoke.Dockerfile -t code-stick-smoke:${{ github.run_id }}-${{ github.run_attempt }} .
+      - name: Install into isolated test volume (online)
+        env:
+          SMOKE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          docker volume create "code-stick-smoke-$SMOKE_ID"
+          docker run --rm --init \
+            -v "code-stick-smoke-$SMOKE_ID:/smoke" \
+            -e SMOKE_USB=/smoke/usb -e SMOKE_PHASE=install \
+            "code-stick-smoke:$SMOKE_ID"
+      - name: Prove first launch and inference work offline
+        env:
+          SMOKE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          docker run --rm --init --network none \
+            -v "code-stick-smoke-$SMOKE_ID:/smoke" \
+            -e SMOKE_USB=/smoke/usb -e SMOKE_PHASE=verify -e SMOKE_REQUIRE_OFFLINE=1 \
+            "code-stick-smoke:$SMOKE_ID"
+      - name: Remove test volume
+        if: always()
+        env:
+          SMOKE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: docker volume rm "code-stick-smoke-$SMOKE_ID" || true

@@ -10,11 +10,11 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Setup Node
@@ -24,13 +24,24 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
       - name: Build
         run: npm run build
       - name: Verify package
         run: npm run verify-publish
 
+  smoke:
+    uses: ./.github/workflows/smoke.yml
+
   publish:
-    needs: verify
+    needs: [verify, smoke]
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 15
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
