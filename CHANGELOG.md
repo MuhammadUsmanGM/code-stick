@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.4.1
+
+### Changed
+
+- Republished through trusted publishing with provenance. Same 0.4.0 extraction fix, non-interactive install, and six targets.
+
 ## 0.4.0
 
 ### Added

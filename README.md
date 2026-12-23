@@ -113,7 +113,7 @@ trimming: [`docs/COMMANDS.md`](docs/COMMANDS.md).
 
 ## Status
 
-v0.4.0 — OpenCode v1.19.6 and Ollama v0.40.25, including Zstandard archives,
+v0.4.1 — OpenCode v1.19.6 and Ollama v0.40.25, including Zstandard archives,
 legacy and current model stores, per-model `num_ctx` bake, safer staging,
 and non-interactive installation. Supports Windows (x64 + ARM64), macOS
 (Intel + Apple Silicon), and Linux (x64 + ARM64). Surface Pro / Snapdragon X
