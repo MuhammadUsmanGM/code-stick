@@ -37,6 +37,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Recognize Ollama's new `manifests-v2` model store, including safe
+  content-addressed symlinks and copied manifests, alongside legacy stores.
+  Make `doctor --no-probe` skip both engine subprocess probes as documented.
+
 - Report available space on the actual temporary filesystem in Fast mode,
   respect reserved filesystem blocks, and clarify how to choose another temp
   directory or use Direct mode.

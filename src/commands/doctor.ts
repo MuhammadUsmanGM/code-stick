@@ -31,9 +31,10 @@ interface DoctorOptions {
   target?: string;
   /** Show on-disk storage usage only, without running probes. */
   status?: boolean;
-  /** Skip the live ollama spawn — useful in CI or on hosts without permission
-   *  to bind 11434. Static checks still run. */
-  noProbe?: boolean;
+  /** Commander maps --no-probe to probe=false. Skip engine processes —
+   *  useful in CI or on hosts without permission to bind 11434.
+   *  Static checks still run. */
+  probe?: boolean;
 }
 
 type Status = "pass" | "fail" | "warn";
@@ -99,10 +100,10 @@ export async function doctorCommand(opts: DoctorOptions): Promise<void> {
   }
 
   checks.push(await checkPort());
-  if (!opts.noProbe && manifest) {
+  if (opts.probe !== false && manifest) {
     checks.push(await checkOllamaServe(drivePath, manifest));
   }
-  if (manifest) {
+  if (opts.probe !== false && manifest) {
     checks.push(await checkOpencodeVersion(drivePath));
   }
 
