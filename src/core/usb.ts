@@ -240,7 +240,10 @@ async function pickUSBDrive(): Promise<string | null> {
 }
 
 /** Pick install destination. Returns null on top-level cancel. */
-export async function pickInstallDrive(targetOverride?: string): Promise<string | null> {
+export async function pickInstallDrive(
+  targetOverride?: string,
+  options: { nonInteractive?: boolean; allowNonUsb?: boolean } = {},
+): Promise<string | null> {
   if (targetOverride) {
     if (!fs.existsSync(targetOverride)) {
       throw new Error(
@@ -250,16 +253,32 @@ export async function pickInstallDrive(targetOverride?: string): Promise<string 
     }
     const sysReason = looksLikeSystemPath(targetOverride);
     if (sysReason) throw new Error(sysReason);
+    // Check the resolved path as well: explicit non-USB consent must never
+    // allow an alias into a protected system directory.
+    const canonical = fs.realpathSync.native(targetOverride);
+    const canonicalReason = looksLikeSystemPath(canonical);
+    if (canonicalReason) throw new Error(canonicalReason);
     const removable = await isOnRemovableDrive(targetOverride);
     if (!removable) {
       log.warn(`${targetOverride} does not appear to be a removable USB drive.`);
-      const answer = await promptWithEsc<{ proceed: boolean }>([
-        { type: "confirm", name: "proceed", message: `Install to ${targetOverride} anyway?`, default: false },
-      ]);
-      if (!answer || !answer.proceed) { log.info("Cancelled."); return null; }
+      if (options.allowNonUsb) {
+        log.dim("Non-removable target explicitly permitted with --allow-non-usb.");
+      } else if (options.nonInteractive) {
+        process.env.CODE_STICK_NO_REPORT = "1";
+        throw new Error("Non-removable target requires --allow-non-usb when using --yes. Select a USB or explicitly permit this directory.");
+      } else {
+        const answer = await promptWithEsc<{ proceed: boolean }>([
+          { type: "confirm", name: "proceed", message: `Install to ${targetOverride} anyway?`, default: false },
+        ]);
+        if (!answer || !answer.proceed) { log.info("Cancelled."); return null; }
+      }
     }
     log.info(`Using target: ${targetOverride}`);
     return targetOverride;
+  }
+  if (options.nonInteractive) {
+    process.env.CODE_STICK_NO_REPORT = "1";
+    throw new Error("Non-interactive installation requires --target <path>.");
   }
   return pickUSBDrive();
 }

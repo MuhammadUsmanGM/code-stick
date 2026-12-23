@@ -201,16 +201,16 @@ export async function main(root) {
   process.once("SIGTERM", onSignal);
   let scratch;
   try {
-    // A scratch dir on the same filesystem ensures non-interactive Direct
-    // install mode, including when the test stick is a Docker volume.
+    // A scratch dir on the same filesystem keeps smoke scratch isolated,
+    // including when the test stick is a Docker volume.
     scratch = fs.mkdtempSync(path.join(usb, ".smoke-run-"));
     const env = isolatedEnv(scratch);
     log(`Phase: ${phase}; target: ${usb}; model: ${model}; arch: ${arch}`);
     if (phase !== "verify") {
       await runSmokeCommand("npm", ["run", "build"], { env, cwd: root }, 120_000, controller.signal);
-      // --yes does not bypass the real installer's fixed-disk confirmation.
-      // Supply only that one answer; the target is already verified empty.
-      await runSmokeCommand(process.execPath, ["dist/cli.js", "install", "--target", usb, "--targets", "host", "--model", model, "--yes"], { env, cwd: root, input: "y\n" }, 2_100_000, controller.signal);
+      // Explicitly opt in to the isolated non-removable test directory.
+      // No stdin answers: verify the production non-interactive path.
+      await runSmokeCommand(process.execPath, ["dist/cli.js", "install", "--target", usb, "--targets", "host", "--model", model, "--mode", "direct", "--allow-non-usb", "--yes"], { env, cwd: root }, 2_100_000, controller.signal);
       readSmokeManifest(usb, arch, model);
       fs.writeFileSync(path.join(usb, MARKER), "ready\n", { flag: "wx" });
     }

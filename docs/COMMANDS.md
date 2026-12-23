@@ -27,7 +27,7 @@ Press **Esc** at any interactive prompt to step back.
 ```bash
 code-stick install --target E:\           # skip USB picker
 code-stick install --model phi3-mini      # non-interactive model pick
-code-stick install -y                     # skip every confirmation prompt
+code-stick install --target /mnt/usb --model phi3-mini --mode direct -y # unattended install
 code-stick install --no-cleanup           # keep archives + temp for debugging
 code-stick install --targets host         # only stage binaries for this OS (reduces disk use, limits portability)
 code-stick install --targets mac,linux    # multi-OS subset (still portable across listed ones)
@@ -40,6 +40,24 @@ code-stick add-model llama3.1:70b --num-ctx 32768 # override context window for 
 code-stick remove-model phi3-mini
 code-stick uninstall --target E:\ --yes
 ```
+
+## Non-interactive installation
+
+Use `--yes` (or `-y`) with an explicit `--target <existing-path>` and
+`--model <id>`. Direct mode is the default for scripts; pass `--mode fast`
+to request Fast mode. Both modes still perform disk and filesystem checks.
+
+- `--allow-non-usb` explicitly permits an existing directory that is not
+  detected as removable. Protected system locations remain blocked.
+- `--reinstall` explicitly permits replacing a prior installation, including
+  its model store and config. Without it, `--yes` refuses an existing install.
+- Insufficient detected target or Fast staging space is an error in
+  unattended mode, not an automatically accepted confirmation.
+- Without `--yes`, the interactive installer continues to prompt for missing
+  choices and confirmations. An explicit `--mode` skips the method picker.
+
+No model, target, or destructive consent is inferred for a script. All
+download-integrity and runtime-security requirements remain in effect.
 
 ## Fast vs Direct install
 

@@ -3,7 +3,7 @@
 import { Command } from "commander";
 import { log } from "./utils/logger.js";
 import { enableDoubleCtrlC } from "./utils/exit-guard.js";
-import { isSupportedNodeVersion, MINIMUM_NODE_VERSIONS } from "./utils/node-version.js";
+import { guardCommandRuntime } from "./utils/node-version.js";
 import { buildBugReport, bugReportRemediation } from "./utils/bug-report.js";
 import { installCommand } from "./commands/install.js";
 import { startCommand } from "./commands/start.js";
@@ -21,18 +21,15 @@ declare const PKG_VERSION: string | undefined;
 const version = typeof PKG_VERSION !== "undefined" ? PKG_VERSION : "dev";
 
 async function main() {
-  if (!isSupportedNodeVersion(process.versions.node)) {
-    log.error(`Unsupported Node.js ${process.versions.node}. Upgrade to a patched LTS: ${MINIMUM_NODE_VERSIONS.join(", ")} or a newer patch/minor within one of these majors.`);
-    process.exitCode = 1;
-    return;
-  }
-  enableDoubleCtrlC();
-
   const program = new Command();
   program
     .name("code-stick")
     .description("Portable AI coding agent on a USB — opencode + Ollama")
     .version(version);
+  // Commander handles help/version before executing any action. Guard every
+  // actual command, including read-only operational commands, at the action boundary.
+  guardCommandRuntime(program);
+  program.hook("preAction", () => enableDoubleCtrlC());
 
   program
     .command("install")
@@ -47,7 +44,10 @@ async function main() {
       "-m, --model <id>",
       "Pick a model non-interactively. Curated ids: qwen25-coder-7b, qwen25-coder-14b, qwen25-coder-32b, deepseek-coder-6_7b, deepseek-coder-v2-16b, codegemma-7b, phi3-mini. Or add any Ollama tag later with `code-stick add-model <tag>`.",
     )
-    .option("-y, --yes", "Skip confirmations where possible")
+    .option("-y, --yes", "Non-interactive install (requires --target and --model; defaults to Direct)")
+    .option("--mode <mode>", "Install method: fast or direct (omit for interactive selection)")
+    .option("--allow-non-usb", "Explicitly permit an existing non-removable target directory")
+    .option("--reinstall", "Explicitly allow replacing an existing installation and its models")
     .option(
       "--no-cleanup",
       "Keep installer archives + temp dirs after install (debugging)",

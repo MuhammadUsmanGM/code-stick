@@ -44,6 +44,9 @@ interface InstallOptions {
   target?: string;
   model?: string;
   yes?: boolean;
+  mode?: string;
+  allowNonUsb?: boolean;
+  reinstall?: boolean;
   // Commander's --no-cleanup flag flips this to false; default (omitted) is true.
   cleanup?: boolean;
   /**
@@ -63,10 +66,28 @@ interface InstallOptions {
 
 type InstallMode = "fast" | "slow";
 
+function failInstallInput(message: string): never {
+  process.env.CODE_STICK_NO_REPORT = "1";
+  throw new Error(message);
+}
+
 export async function installCommand(opts: InstallOptions): Promise<void> {
+  // A scripted install must never guess a destination or model, or prompt
+  // for missing decisions. Validate before acquiring locks or writing files.
+  if (opts.yes && (!opts.target || !opts.model)) {
+    failInstallInput("Non-interactive installation requires both --target <path> and --model <id>.");
+  }
+  if (opts.mode !== undefined && opts.mode !== "fast" && opts.mode !== "direct") {
+    failInstallInput('Invalid --mode: use "fast" or "direct".');
+  }
+  const requestedMode: InstallMode | undefined = opts.mode === "fast" ? "fast"
+    : opts.mode === "direct" || opts.yes ? "slow" : undefined;
+  if (opts.model && !findModel(opts.model)) {
+    failInstallInput(`Unknown --model "${opts.model}". Available: ${MODELS.map((m) => m.id).join(", ")}`);
+  }
   setupShutdownHooks();
   log.banner("Installer");
-  log.dim("(Press Esc at any step to go back)");
+  if (!opts.yes) log.dim("(Press Esc at any step to go back)");
 
   // Parse --targets up front so a typo surfaces before we touch any USB.
   // Default (flag omitted or "all") gives the full ALL_TARGETS set — that's
@@ -152,7 +173,10 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
       if (logOpen) { closeInstallLog(); logOpen = false; }
       if (releaseInstallation) { releaseInstallation(); releaseInstallation = undefined; }
       isReinstall = false;
-      const picked = await pickInstallDrive(opts.target);
+      const picked = await pickInstallDrive(opts.target, {
+        nonInteractive: opts.yes,
+        allowNonUsb: opts.allowNonUsb,
+      });
       if (picked === null) { log.info("Cancelled."); return; }
       drivePath = picked;
       assertDriveReady(drivePath);
@@ -164,6 +188,15 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
 
       const existing = loadManifest(drivePath);
       if (existing) {
+        if (opts.reinstall) {
+          log.warn("Existing installation will be replaced as explicitly requested with --reinstall.");
+          isReinstall = true;
+          step = "model";
+          continue;
+        }
+        if (opts.yes) {
+          failInstallInput("Existing installation found. Refusing to replace it with --yes alone; use --reinstall only if you intend to replace its models and config.");
+        }
         const ans = await promptWithEsc<{ proceed: boolean }>([
           {
             type: "confirm", name: "proceed",
@@ -289,7 +322,7 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
 
       const hostMsg = hostFreeGB !== null ? `${hostFreeGB.toFixed(1)} GB available` : "available space unknown";
       log.dim(`Host temp filesystem: ${hostTempPath} (${hostMsg}).`);
-      const ans = await promptWithEsc<{ mode: InstallMode }>([
+      const ans = requestedMode ? { mode: requestedMode } : await promptWithEsc<{ mode: InstallMode }>([
         {
           type: "list", name: "mode",
           message: "Choose install method:",
@@ -319,10 +352,11 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
         log.dim("The temp filesystem may be separate from your main disk.");
         log.dim(`Pick Direct-to-USB, free up temp space, or restart with ${process.platform === "win32" ? "TEMP/TMP" : "TMPDIR"} set to an existing writable directory with enough space.`);
         log.blank();
+        if (requestedMode) failInstallInput("Not enough temporary space for --mode fast; free up space or use --mode direct.");
         continue; // re-prompt speed
       }
 
-      if (ans.mode === "slow") {
+      if (ans.mode === "slow" && !requestedMode) {
         log.warn("Direct-to-USB is slower on cheap USB sticks.");
         const confirm = await promptWithEsc<{ proceed: boolean }>([
           { type: "confirm", name: "proceed", message: "Continue with Direct-to-USB?", default: true },
@@ -332,6 +366,7 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
       }
 
       installMode = ans.mode;
+      if (requestedMode) log.info(`Selected install method: ${installMode === "fast" ? "Fast" : "Direct"}.`);
       step = "space";
       continue;
     }
@@ -344,6 +379,9 @@ export async function installCommand(opts: InstallOptions): Promise<void> {
         installMode === "slow" ? ARCHIVE_HEADROOM_GB : 0));
       const ok = await checkDiskSpace(drivePath, requiredGB);
       if (!ok) {
+        if (opts.yes) {
+          failInstallInput(`Not enough target space for this non-interactive install (need ~${requiredGB} GB). Free space or select a smaller model/target set.`);
+        }
         const ans = await promptWithEsc<{ force: boolean }>([
           { type: "confirm", name: "force", message: "Not enough space on USB. Continue anyway?", default: false },
         ]);

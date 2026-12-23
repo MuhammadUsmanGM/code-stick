@@ -4,7 +4,7 @@
 > One stick. Six targets — **Windows (x64 + ARM64), macOS (Apple Silicon + Intel), Linux (x64 + ARM64)**. Zero install on the host.
 
 [![npm](https://img.shields.io/npm/v/code-stick.svg)](https://www.npmjs.com/package/code-stick)
-[![license](https://img.shields.io/npm/l/code-stick.svg)](./LICENSE)
+[![license](https://img.shields.io/badge/license-MIT%20%2B%20Commons%20Clause-blue)](./LICENSE)
 [![node](https://img.shields.io/node/v/code-stick.svg)](https://nodejs.org)
 
 ![code-stick demo](./public/code-stick.gif)
@@ -31,6 +31,15 @@ Under the hood it's [opencode](https://opencode.ai) (terminal coding agent) talk
 ```bash
 npx code-stick install            # auto-detects USB; pick a model interactively
 ```
+
+For unattended installation, specify the target and model:
+
+```bash
+code-stick install --target /mnt/usb --model phi3-mini --targets host --mode direct --yes
+```
+
+`--yes` never prompts or implicitly approves a non-USB target, reinstall, or
+insufficient disk space. Omit `--targets host` for full six-target portability.
 
 Plug the stick into any supported machine, double-click the launcher
 for that OS:
@@ -98,16 +107,18 @@ trimming: [`docs/COMMANDS.md`](docs/COMMANDS.md).
   GB (large).
 - **USB format:** exFAT or NTFS. FAT32's 4 GB file limit blocks models
   above ~4 GB; the installer detects FAT32 and bails clearly.
-- **Install machine:** Node.js 22.24.0+, 24.24.0+ (recommended), or 26.15.1+ within the respective LTS major. Use the latest security patch in your chosen LTS line. Node 20 and older patch releases are no longer supported. Target machines need **nothing**.
+- **Install machine:** Node.js 22.24.0+, 24.24.0+ (recommended), or 26.15.1+ within the respective major. Use the latest security patch in your chosen LTS line. Node 20 and older patch releases are not supported for operational commands; help and version remain available on older patches within the supported major lines. Target machines need **nothing**.
 - **Target laptop RAM:** rule of thumb is model size × 1.2. See the
   per-model column in [`docs/MODELS.md`](docs/MODELS.md).
 
 ## Status
 
-v0.2.1 — opencode v1.x, per-model `num_ctx` bake. Full install flow on
-Windows (x64 + ARM64), macOS, Linux (x64 + ARM64) — tested manually per
-target. Surface Pro / Snapdragon X laptops boot natively (ARM64) with
-x64-via-Prism fallback if only the x64 target is staged. Docker-based
+v0.4.0 — OpenCode v1.19.6 and Ollama v0.40.25, including Zstandard archives,
+legacy and current model stores, per-model `num_ctx` bake, safer staging,
+and non-interactive installation. Supports Windows (x64 + ARM64), macOS
+(Intel + Apple Silicon), and Linux (x64 + ARM64). Surface Pro / Snapdragon X
+laptops support native ARM64 and x64-via-Prism fallback if only the x64
+target is staged. Docker-based
 Linux integration smoke workflow (online install followed by a network-isolated
 OpenCode inference check). No telemetry, no background HTTP. Bug reports
 are local-only and redacted before write.
@@ -149,6 +160,6 @@ be a new/empty directory; the runner never removes a caller-provided directory.
 
 ## License
 
-MIT — Muhammad Usman ([github.com/MuhammadUsmanGM](https://github.com/MuhammadUsmanGM))
+[MIT License + Commons Clause](./LICENSE) — Muhammad Usman ([github.com/MuhammadUsmanGM](https://github.com/MuhammadUsmanGM)). See the license file for the applicable restrictions.
 
 <!-- Author: Muhammad Usman (MuhammadUsmanGM) | Sig: MUGM-b2e4-7f1a | 0x4D756861 -->

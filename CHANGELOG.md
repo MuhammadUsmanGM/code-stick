@@ -10,6 +10,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- Add deterministic non-interactive installations with explicit target, model,
+  method, non-removable target consent and reinstall consent. CI smoke uses the
+  same path with no stdin answers.
+
 - Add a dedicated Linux integration smoke workflow: install one target into an
   isolated volume, then verify the actual engine versions, installed model and
   an OpenCode coding response in a fresh container with networking disabled.
@@ -36,6 +40,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Require patched Node.js LTS runtimes (22.24.0, 24.24.0, or 26.15.1 minimum within each major) following the October and December 2026 security releases. Reject older and unsupported runtimes before running CLI commands. CI tests all three LTS lines; publishing and the Docker smoke image use Node 24.24.0.
 
 ### Fixed
+
+- Keep help and version accessible before enforcing the existing patched-Node
+  requirement on all operational commands.
+- Align the README release status and npm license metadata with v0.4.0 and
+  the existing MIT + Commons Clause license, without changing license terms.
 
 - Recognize Ollama's new `manifests-v2` model store, including safe
   content-addressed symlinks and copied manifests, alongside legacy stores.
